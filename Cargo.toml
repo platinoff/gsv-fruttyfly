@@ -39,3 +39,13 @@ debug = 1
 [profile.test]
 incremental = false
 debug = 1
+
+# Browser brain: fat LTO + one codegen unit for speed and size. Built by
+# `cargo xtask wasm` (target/wasm32-unknown-unknown/wasm/).
+[profile.wasm]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+opt-level = 3
+strip = "debuginfo"

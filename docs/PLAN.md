@@ -346,6 +346,10 @@ Children on the board: **WASM-PERF-1** wasm release profile ·
 **WASM-PERF-2** target features · **WASM-PERF-3** core hot path ·
 **WASM-PERF-4** wasm-opt pipeline (spawn hang first).
 
+**WASM-PERF-1 done (2026-12-10):** `[profile.wasm]` (fat LTO, 1 codegen unit,
+`panic=abort`, opt 3, strip) wired into `cargo xtask wasm`: **200 217 -> 189 790 B
+(-5.2 %)** and `ff_step(2000)` median **16.1 -> 14.6 ms** (noisy browser timing).
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

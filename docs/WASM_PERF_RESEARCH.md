@@ -55,3 +55,10 @@ terminal) - tracked as a ticket, not a reason to skip the optimisation.
 2. Browser: reload the lab, run `ff_step(2000)` three times, keep the median
    (the artifact is served from disk, so a rebuild is picked up on reload).
 3. `cargo test` + `cargo xtask loc` before the commit.
+
+## Results
+
+| Ticket | Change | wasm size | `ff_step(2000)` median |
+|---|---|---|---|
+| baseline | - | 200 217 B | 16.1 ms (3 runs, noisy) |
+| WASM-PERF-1 | `[profile.wasm]`: fat LTO, 1 codegen unit, `panic=abort`, opt 3, strip | **189 790 B** (-5.2 %) | **14.6 ms** (~9 %, noisy) |

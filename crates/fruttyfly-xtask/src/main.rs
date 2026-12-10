@@ -49,7 +49,7 @@ fn verify() -> bool {
 }
 
 fn wasm() -> bool {
-    const ARTIFACT: &str = "target/wasm32-unknown-unknown/release/fruttyfly_wasm.wasm";
+    const ARTIFACT: &str = "target/wasm32-unknown-unknown/wasm/fruttyfly_wasm.wasm";
     const DEST: &str = "web/fruttyfly_wasm.wasm";
     if !sh(
         "cargo",
@@ -59,7 +59,8 @@ fn wasm() -> bool {
             "fruttyfly-wasm",
             "--target",
             "wasm32-unknown-unknown",
-            "--release",
+            "--profile",
+            "wasm",
         ],
     ) {
         return false;
