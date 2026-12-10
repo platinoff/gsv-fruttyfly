@@ -178,7 +178,65 @@ the weights (drift 0.0032 vs 0), but does not yet improve foraging within
 3000 ticks. Reported as-is; FF-3 owns the longer/varied benchmark and a
 learning-rate sweep. No claim beyond these numbers.
 
-## 8. Open questions
+## 8. Postmortem: how others fix these failure classes (2026-12-09)
+
+Three failure classes surfaced while building FF-0..FF-2. Each entry records
+the symptom, the root cause, prior art, and what we adopted. All prior art is
+**literature only** - the product itself is pure Rust with no Python or
+PyTorch dependency (GSV format rules).
+
+### 8.1 Quiescent spiking layers ("silencing problem")
+
+- **Symptom:** LIF populations barely spiked; an MBON plateaued at 0.98 with a
+  threshold of 1.0; APL plateaued at 0.93 with a threshold of 1.0.
+- **Cause:** brief synaptic pulses against slow membrane charging, sparse
+  convergence, and thresholds just above the stationary input.
+- **Prior art:** this is the well-known *silencing problem* of spiking
+  networks. Rossbroich, Gygax & Zenke (2022, *Neuromorph. Comput. Eng.* 2
+  044016) show that fluctuation-driven initialization and a homeostatic
+  firing-rate lower bound rescue quiescent layers. `snntorch` ships
+  `enable_homeostasis` (adaptive threshold) as a built-in. E-prop's ALIF
+  neuron adds an adaptive threshold for exactly this reason, and
+  `eprop-PyTorch` lengthens the leak constant for long dependencies.
+- **Adopted:** measured currents/potentials instead of guessing, tuned
+  MBON/APL thresholds and time constants, raised KC→MBON convergence 8→12.
+- **Follow-up:** a homeostatic threshold term (spike-frequency adaptation)
+  would remove the hand tuning - tracked as FF-11.
+
+### 8.2 Silent shape mismatch (learning no-op)
+
+- **Symptom:** the plasticity rule applied zero updates forever, while tests
+  stayed green.
+- **Cause:** the rule owns a dense `n_post x n_pre` matrix, the circuit stored
+  only sampled edges, and `apply` returned `0` when the lengths differed.
+- **Prior art / practice:** fail loud on shapes (Rust `assert_eq!`,
+  `ndarray`/`tch` panic on mismatch), newtype dimensions, `Result` instead of
+  a silent sentinel, and tests that assert the *effect* rather than a constant.
+- **Adopted:** one dense matrix in `FlyBrain` as the single source of truth,
+  `sync_plastic` projects it onto existing edges, and
+  `meals_change_plastic_weights` asserts real drift.
+- **Follow-up:** make `apply_compartments` return `Result` (or assert)
+  instead of `0` on a mismatch.
+
+### 8.3 Ties in k-WTA
+
+- **Symptom:** 64/64 Kenyon cells active with `k = 8`.
+- **Cause:** discrete drive values create exact ties; a value-threshold WTA
+  keeps every tied value.
+- **Prior art:** implementations break ties by stable index order or random
+  tie-breaking; biological WTA is inhibition-based (APL), not a hard cutoff.
+- **Adopted:** exact top-k by index-sorted order, APL inhibition kept, and a
+  regression test with 64 identical drives.
+
+### 8.4 Why the benchmark matters
+
+Connectome-constrained models (Lappalainen et al. 2024) *optimise* the unknown
+dynamics parameters instead of hand-tuning them. Our honest benchmark
+(trained vs frozen control) is the cheap local version of that discipline:
+if plasticity does not beat the control, we say so instead of tuning until
+it does.
+
+## 9. Open questions
 
 1. Which real connectome subset (if any) should be imported? FlyWire data is
    CC BY-NC 4.0 for some products / CC BY 4.0 for the Zenodo connectivity -
@@ -191,7 +249,7 @@ learning-rate sweep. No claim beyond these numbers.
 4. Which affordance reward definition teaches something meaningful rather
    than a bandit artefact? Current scaffold reinforces on meals (FF-3/FF-9).
 
-## 9. Sources
+## 10. Sources
 
 - Dorkenwald et al., "Neuronal wiring diagram of an adult brain", *Nature*
   634 (2024). https://www.nature.com/articles/s41586-024-07558-y
