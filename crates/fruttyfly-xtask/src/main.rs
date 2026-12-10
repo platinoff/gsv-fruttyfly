@@ -50,6 +50,7 @@ fn verify() -> bool {
 
 fn wasm() -> bool {
     const ARTIFACT: &str = "target/wasm32-unknown-unknown/wasm/fruttyfly_wasm.wasm";
+    const OPTIMISED: &str = "target/wasm-opt.wasm";
     const DEST: &str = "web/fruttyfly_wasm.wasm";
     if !sh(
         "cargo",
@@ -65,14 +66,60 @@ fn wasm() -> bool {
     ) {
         return false;
     }
-    match std::fs::copy(ARTIFACT, DEST) {
+    let src = if wasm_opt(ARTIFACT).is_some() {
+        println!("wasm-opt -O3 applied");
+        OPTIMISED
+    } else {
+        println!("wasm-opt skipped (missing, failed or timed out) - plain artifact kept");
+        ARTIFACT
+    };
+    match std::fs::copy(src, DEST) {
         Ok(bytes) => {
             println!("copied {bytes} B -> {DEST}");
             true
         }
         Err(e) => {
-            eprintln!("copy {ARTIFACT} -> {DEST}: {e}");
+            eprintln!("copy {src} -> {DEST}: {e}");
             false
+        }
+    }
+}
+
+/// Run `wasm-opt -O3` with a hard deadline.
+///
+/// wasm-opt can hang on this box (spawned from some shells it sits at 0 % CPU
+/// forever), and a build gate must never hang with it: after 30 s the child is
+/// killed and the caller keeps the plain LLVM artifact (fail-open).
+fn wasm_opt(src: &str) -> Option<()> {
+    const OUT: &str = "target/wasm-opt.wasm";
+    let mut child = Command::new("wasm-opt")
+        .args([
+            "-O3",
+            "--enable-bulk-memory",
+            "--enable-simd",
+            "--enable-mutable-globals",
+            "--enable-nontrapping-float-to-int",
+            "--enable-sign-ext",
+            "--enable-multivalue",
+            "--enable-reference-types",
+            src,
+            "-o",
+            OUT,
+        ])
+        .spawn()
+        .ok()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Some(()),
+            Ok(Some(_)) => return None,
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            _ => {
+                let _ = child.kill();
+                return None;
+            }
         }
     }
 }

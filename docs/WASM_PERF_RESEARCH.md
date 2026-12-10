@@ -64,6 +64,7 @@ terminal) - tracked as a ticket, not a reason to skip the optimisation.
 | WASM-PERF-1 | `[profile.wasm]`: fat LTO, 1 codegen unit, `panic=abort`, opt 3, strip | **189 790 B** (-5.2 %) | **14.6 ms** (~9 %, noisy) |
 | WASM-PERF-2 | target features: simd128, bulk-memory, nontrapping-fptoint, sign-ext, multivalue, mutable-globals | **190 303 B** (+0.3 %) | **13.5 ms** (~7.5 %, noisy) |
 | WASM-PERF-3 | core hot path: reused `external` buffer + O(n) k-WTA selection | **187 754 B** (-1.3 %) | **13.3 ms** (~marginal, noisy; native bench 83.8 -> 70.8 us/tick) |
+| WASM-PERF-4 | `wasm-opt -O3` step wired into `cargo xtask wasm` with a 30 s deadline and fail-open fallback | not measurable here: wasm-opt fails/hangs when spawned from this shell | - |
 
 Cumulative after WASM-PERF-3: 200 217 -> 187 754 B (-6.2 %) and
 16.1 -> 13.3 ms (~17 %, browser timing is noisy).
