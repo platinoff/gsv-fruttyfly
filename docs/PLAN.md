@@ -422,6 +422,22 @@ honest latency budget and a stop rule.
 - 218 tests / 0 failed, clippy `-D warnings` clean, fmt clean; Rust share
   96.09%
 
+**MB-4 evidence (done 2026-12-10):** the lab page has a mesh-brain panel.
+
+- toggle Mesh brain on/off (`POST /api/lab/mesh`) with the honest counters
+  (last/mean round ms, ticks/s, budget, rounds/ok/overruns, stop latch)
+- Mesh tick button runs one distributed tick through `POST /api/lab/mesh/tick`
+  and shows the mode, wall time, ticks/s and local_err; the button is disabled
+  while the round runs
+- placement list from `/api/lab/mesh`: every population with its peer id (or
+  "local brain"), refreshed with the mesh poll
+- the wasm panel is untouched and stays the local comparator
+- live in the in-app browser on the :9999 hub: 0 console errors, placement
+  sensory/mbon/apl/motor -> #39 and kenyon/dan/heading -> #45, toggle on/off
+  works, one UI mesh tick took 59.7 s = 0.017 ticks/s with local_err 0
+- 218 tests / 0 failed, clippy `-D warnings` clean, fmt clean; Rust share
+  95.60% (the UI glue grew)
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

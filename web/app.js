@@ -213,7 +213,22 @@ function renderState(s) {
   }
   drawArena(s);
   drawCurve(s);
+  renderMeshBrain(s.mesh);
   if (wasm.exports && wasm.seed !== s.seed) wasmInit(s.seed);
+}
+// Mesh brain: toggle state, honest latency counters and the stop latch.
+function renderMeshBrain(m) {
+  if (!m) return;
+  $("mb-status").textContent = m.enabled ? "on" : "off";
+  $("btn-mesh").classList.toggle("good", !!m.enabled);
+  $("mb-latency").textContent = m.last_wall_ms ? Math.round(m.last_wall_ms) : "-";
+  $("mb-rate").textContent = m.ticks_per_sec ? m.ticks_per_sec.toFixed(3) : "-";
+  $("mb-budget").textContent = m.budget_ms;
+  $("mb-rounds").textContent = m.rounds;
+  $("mb-ok").textContent = m.ok;
+  $("mb-over").textContent = m.overruns;
+  $("mb-mean").textContent = m.mean_wall_ms ? Math.round(m.mean_wall_ms) : "-";
+  $("mb-stop").textContent = m.stopped_reason ? `stopped: ${m.stopped_reason}` : "no stop";
 }
 async function refreshState() {
   try { renderState(await getJson("/api/lab/state")); } catch (e) { console.error(e); }
@@ -250,9 +265,18 @@ async function refreshMesh() {
     const box = $("mesh");
     if (!m.ok) {
       box.innerHTML = `<span class="muted">hub ${m.hub} unreachable - fly keeps living locally (${m.error})</span>`; $("load").innerHTML = '<span class="muted">host load unavailable (hub down)</span>';
+      $("placement").textContent = `placement: hub ${m.hub} unreachable - local brain only`;
       return;
     }
     renderLoad(m);
+    const placement = (m.placement || [])
+      .map(
+        (p) =>
+          `<div class="peer"><span>${p.name} (${p.count})</span><span>${p.peer_id == null ? "local brain" : "#" + p.peer_id}</span></div>`
+      )
+      .join("");
+    $("placement").innerHTML =
+      `<div>placement - neurons to peers</div>${placement || '<div class="muted">no populations</div>'}`;
     const peers = (m.peers || [])
       .map(
         (p) =>
@@ -371,6 +395,33 @@ $("btn-wasm-verify").onclick = async () => {
   renderState(after);
   renderWasm(r, after);
   say(`wasm verify: wasm tick ${r.state.tick}, server tick ${after.tick}, pos diff ${Math.hypot(after.fly.x - r.state.x, after.fly.y - r.state.y).toExponential(2)}`);
+};
+// --- mesh brain ----------------------------------------------------------
+$("btn-mesh").onclick = async () => {
+  const on = !!(state.last && state.last.mesh && state.last.mesh.enabled);
+  const v = await postJson("/api/lab/mesh", { enabled: !on });
+  say(`mesh brain ${v.mesh.enabled ? "on" : "off"} - budget ${v.mesh.budget_ms} ms`);
+  await refreshState();
+};
+$("btn-mesh-tick").onclick = async () => {
+  const btn = $("btn-mesh-tick");
+  btn.disabled = true;
+  $("mb-action").textContent = "mesh round in flight - the fly waits for the peers (seconds)";
+  try {
+    const v = await postJson("/api/lab/mesh/tick", {});
+    if (v.mode === "mesh") {
+      $("mb-action").textContent = `mesh tick t${v.tick.tick} in ${Math.round(v.mesh.last_wall_ms)} ms (${v.mesh.ticks_per_sec.toFixed(3)} ticks/s) - local_err ${(v.local_err || 0).toExponential(2)}`;
+    } else if (v.mode === "stale") {
+      $("mb-action").textContent = "round was stale (the fly moved) - discarded";
+    } else {
+      $("mb-action").textContent = `local tick - ${v.reason || "mesh off"}`;
+    }
+  } catch (e) {
+    $("mb-action").textContent = String(e);
+  } finally {
+    btn.disabled = false;
+    await refreshState();
+  }
 };
 // --- loop ----------------------------------------------------------------
 async function pollState() {

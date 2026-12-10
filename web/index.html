@@ -125,6 +125,20 @@
       <div class="muted mono" style="font-size:11px">click an arm to force + reinforce it - epsilon <span id="policy-eps">-</span> - sampled every 20 ticks</div>
     </div>
     <div class="panel">
+      <h2>Mesh brain - neurons on peers</h2>
+      <div class="mono" style="font-size:12px">
+        mesh <b id="mb-status">off</b> - last round <b id="mb-latency">-</b> ms - <b id="mb-rate">-</b> ticks/s<br>
+        budget <b id="mb-budget">-</b> ms - rounds <b id="mb-rounds">0</b> (ok <b id="mb-ok">0</b>, over <b id="mb-over">0</b>) - mean <b id="mb-mean">-</b> ms<br>
+        <span id="mb-stop" class="muted">no stop</span>
+      </div>
+      <div class="row">
+        <button id="btn-mesh" title="toggle the mesh-backed brain: one tick runs the fly propagation on GSV peers instead of locally">Mesh brain</button>
+        <button id="btn-mesh-tick" title="run one distributed tick: population slabs and spike vectors go to peers, partial currents are assembled locally">Mesh tick</button>
+      </div>
+      <div id="mb-action" class="muted mono" style="font-size:11px;margin-top:6px">local brain is the default (the wasm panel is the comparator) - the mesh tick is a latency experiment</div>
+      <div id="placement" class="mesh muted">placement: probing...</div>
+    </div>
+    <div class="panel">
       <h2>Wires to hub and devices</h2>
       <div id="load" class="mesh muted">probing load...</div>
       <div id="mesh" class="mesh muted">probing...</div>
