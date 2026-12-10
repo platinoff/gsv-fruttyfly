@@ -36,6 +36,7 @@ pub fn router(lab: SharedLab) -> Router {
         .route("/api/lab/train", post(api_train))
         .route("/api/lab/stimulus", post(api_stimulus))
         .route("/api/lab/affordance", post(api_affordance))
+        .route("/api/lab/auto", post(api_auto))
         .route("/api/lab/reset", post(api_reset))
         .route_layer(middleware::from_fn_with_state(lab.clone(), require_token));
     Router::new()
@@ -276,10 +277,21 @@ async fn api_affordance(
 }
 
 #[derive(Debug, Deserialize)]
+struct AutoReq {
+    ticks_per_sec: u32,
+}
+
+async fn api_auto(State(lab): State<SharedLab>, Json(req): Json<AutoReq>) -> Json<Value> {
+    match LabState::lock(&lab) {
+        Ok(mut l) => Json(l.set_auto(req.ticks_per_sec)),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct ResetReq {
     seed: Option<u64>,
 }
-
 async fn api_reset(State(lab): State<SharedLab>, Json(req): Json<ResetReq>) -> Json<Value> {
     match LabState::lock(&lab) {
         Ok(mut l) => {
@@ -505,6 +517,26 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(body_json(bad).await["ok"], false);
+    }
+
+    #[tokio::test]
+    async fn auto_endpoint_sets_the_rate() {
+        let lab = LabState::shared(1);
+        let app = router(lab.clone());
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/auto")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"ticks_per_sec":20}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["auto_ticks_per_sec"], 20);
+        assert_eq!(LabState::lock(&lab).unwrap().auto_ticks_per_sec, 20);
     }
 
     #[tokio::test]

@@ -5,15 +5,15 @@
 | Що | Значення |
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
-| Версія | `0.1.0` (FF-12 MBON→motor influence, 2026-12-09) |
-| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-8 + FF-11 + FF-12-коміти поверх (clean, без remote) |
-| Тікети | FF-0…FF-8 · FF-11 · FF-12 **done** · FF-9/FF-10 owner-gated |
+| Версія | `0.1.0` (FF-13 lab UX, 2026-12-09) |
+| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-8 + FF-11…FF-13-коміти поверх (clean, без remote) |
+| Тікети | FF-0…FF-8 · FF-11 · FF-12 · FF-13 **done** · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **171 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~100 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm live · CLI checkpoint/watch smoke |
-| Ratio | Rust 95.6% коду (`.rs` / `.rs+.js+.json`) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **173 тести** ✓ · `cargo xtask wasm` ✓ · bench ~100 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto live · CLI checkpoint/watch smoke |
+| Ratio | Rust 95.2% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | усі FF-тікети FF-0…FF-8, FF-11, FF-12 закрито; лишились owner-gated FF-9/FF-10 |
+| Стан | усі FF-тікети FF-0…FF-8, FF-11…FF-13 закрито; лишились owner-gated FF-9/FF-10 |
 
 ## Що вже є
 
@@ -73,6 +73,10 @@
   два тести доводять, що навчені ваги змінюють моторну команду, і foraging на
   6 food/300 тіків більше не однаковий (learn 2.0 vs frozen 1.8; random 3.95
   досі попереду).
+- **FF-13 lab UX**: серверний auto-life тікер (`POST /api/lab/auto`,
+  0..200 тіків/с) - муха живе без кліків; більша муха з крилами й напрямком;
+  тултіпи + рядок зворотного звʼязку на кожну кнопку; wasm-verify паузить auto
+  і не порівнює неузгоджені мозки (sync точний: delta tick 0, pos 0.00e+0).
 
 ## Наступні кроки (у порядку)
 

@@ -189,6 +189,23 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **171 passed / 0 failed**; clippy clean
 - board ticket FF-12 `t-1796868626762722700` closed `done`
 
+## FF-13 evidence (done 2026-12-09)
+
+- owner feedback: the fly was hard to see, the buttons did not explain
+  themselves, clicking did not feel like a result
+- server-side **auto life**: `POST /api/lab/auto` sets 0..200 ticks/s and a
+  ticker spawned in `serve()` advances the organism on its own (the snapshot
+  exposes the rate); the page button toggles it
+- **visible fly**: bigger body with wings, heading line and a glow
+- **feedback**: every button has a tooltip and writes what it did into an
+  action line; the wasm verify pauses auto and refuses to compare a wasm brain
+  with a server brain at a different tick (sync is exact: delta tick 0,
+  pos 0.00e+0)
+- live probe on :9781: auto advanced the organism, sync exact, verify guard,
+  sugar/tick feedback, **0 console errors**
+- `cargo test --workspace`: **173 passed / 0 failed**; clippy clean
+- board ticket FF-13 `t-1796874387935912800` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

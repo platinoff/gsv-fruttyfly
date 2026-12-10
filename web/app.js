@@ -61,14 +61,22 @@ function drawArena(s) {
   g.beginPath();
   state.trail.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
   g.stroke();
-  // fly
+  // fly: glow + wings + body + head, drawn along the heading
   g.save();
   g.translate(fx, fy);
+  g.fillStyle = "rgba(109,90,224,0.18)";
+  g.beginPath(); g.arc(0, 0, 18, 0, Math.PI * 2); g.fill();
   g.rotate(-s.fly.heading);
+  g.fillStyle = "rgba(216,226,240,0.30)";
+  g.beginPath(); g.ellipse(-1, -8, 12, 5, -0.5, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(-1, 8, 12, 5, 0.5, 0, Math.PI * 2); g.fill();
   g.fillStyle = "#d8e2f0";
-  g.beginPath(); g.moveTo(10, 0); g.lineTo(-6, 5); g.lineTo(-6, -5); g.closePath(); g.fill();
+  g.beginPath(); g.ellipse(0, 0, 10, 4.5, 0, 0, Math.PI * 2); g.fill();
   g.fillStyle = "#6d5ae0";
-  g.beginPath(); g.arc(0, 0, 3, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(8, 0, 4, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = "rgba(216,226,240,0.5)";
+  g.lineWidth = 1;
+  g.beginPath(); g.moveTo(12, 0); g.lineTo(18, 0); g.stroke();
   g.restore();
   // energy ring
   g.strokeStyle = s.fly.energy > 0.3 ? "#22c55e" : "#f59e0b";
@@ -175,6 +183,9 @@ function renderState(s) {
   $("kpi-reward").textContent = fmt(s.stats.total_reward, 3);
   $("kpi-meals").textContent = s.stats.meals;
   $("kpi-hub").textContent = s.hub.replace(/^https?:\/\//, "");
+  const auto = s.auto_ticks_per_sec || 0;
+  $("btn-auto").textContent = auto > 0 ? `Auto ${auto}/s ON` : "Auto life";
+  $("btn-auto").classList.toggle("good", auto > 0);
   $("br-neurons").textContent = s.brain.neurons;
   $("br-edges").textContent = s.brain.edges;
   $("br-plastic").textContent = s.brain.plastic;
@@ -268,20 +279,34 @@ async function refreshMesh() {
   }
 }
 // --- controls ------------------------------------------------------------
+function say(msg) {
+  $("action").textContent = msg;
+}
 async function tick(n) {
-  await postJson("/api/lab/tick", { steps: n });
+  const v = await postJson("/api/lab/tick", { steps: n });
+  const last = v.last || {};
+  say(`ticked ${v.ticks} -> t${last.tick} - reward ${fmt(last.reward, 3)} - afford ${last.affordance || "-"}`);
   await refreshState();
   await refreshConsole();
 }
+$("btn-auto").onclick = async () => {
+  const on = state.last && state.last.auto_ticks_per_sec > 0;
+  const v = await postJson("/api/lab/auto", { ticks_per_sec: on ? 0 : 20 });
+  say(v.auto_ticks_per_sec > 0 ? `auto life on - ${v.auto_ticks_per_sec} ticks/s` : "auto life off");
+  await refreshState();
+};
 $("btn-tick").onclick = () => tick(1);
 $("btn-tick50").onclick = () => tick(50);
 $("btn-train").onclick = async () => {
-  await postJson("/api/lab/train", { ticks: 200 });
+  const v = await postJson("/api/lab/train", { ticks: 200 });
+  const ep = v.episode || {};
+  say(`train ${ep.ticks} ticks - reward ${fmt(ep.reward, 3)} - meals ${ep.meals} - best ${ep.best_affordance || "-"}`);
   await refreshState();
   await refreshConsole();
 };
 $("btn-sugar").onclick = async () => {
-  await postJson("/api/lab/stimulus", { reward: 0.5 });
+  const v = await postJson("/api/lab/stimulus", { reward: 0.5 });
+  say(`sugar -> dopamine ${fmt(v.dopamine, 3)}`);
   await refreshState();
   await refreshConsole();
 };
@@ -289,7 +314,8 @@ $("btn-reset").onclick = async () => {
   state.trail = [];
   state.consoleCursor = 0;
   $("console").innerHTML = "";
-  await postJson("/api/lab/reset", {});
+  const v = await postJson("/api/lab/reset", {});
+  say(`reset - seed ${v.seed}`);
   await refreshState();
   await refreshConsole();
 };
@@ -302,11 +328,21 @@ $("btn-wasm-sync").onclick = async () => {
 };
 $("btn-wasm-verify").onclick = async () => {
   if (!state.last) return;
+  // Auto life would keep ticking the server while we compare; pause it.
+  if (state.last.auto_ticks_per_sec > 0) await postJson("/api/lab/auto", { ticks_per_sec: 0 });
+  const before = await getJson("/api/lab/state");
+  renderState(before);
+  const wasmNow = wasmStep(0).state.tick;
+  if (wasmNow !== before.tick) {
+    say(`wasm at t${wasmNow}, server at t${before.tick} - press Sync to server first`);
+    return;
+  }
   const r = wasmStep(50);
   await postJson("/api/lab/tick", { steps: 50 });
   const after = await getJson("/api/lab/state");
   renderState(after);
   renderWasm(r, after);
+  say(`wasm verify: wasm tick ${r.state.tick}, server tick ${after.tick}, pos diff ${Math.hypot(after.fly.x - r.state.x, after.fly.y - r.state.y).toExponential(2)}`);
 };
 // --- loop ----------------------------------------------------------------
 refreshState();

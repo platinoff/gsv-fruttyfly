@@ -69,12 +69,14 @@
       <h2>World - one fly, three food patches</h2>
       <canvas id="arena" width="440" height="440"></canvas>
       <div class="row">
-        <button id="btn-tick" class="primary">Tick</button>
-        <button id="btn-tick50">Tick x50</button>
-        <button id="btn-train" class="good">Train 200</button>
-        <button id="btn-sugar">Sugar</button>
-        <button id="btn-reset">Reset</button>
+        <button id="btn-auto" class="primary" title="let the fly live by itself (server-side ticker, 20 ticks/s)">Auto life</button>
+        <button id="btn-tick" title="advance one brain tick">Tick</button>
+        <button id="btn-tick50" title="advance 50 brain ticks">Tick x50</button>
+        <button id="btn-train" class="good" title="run one training episode (200 ticks)">Train 200</button>
+        <button id="btn-sugar" title="inject a sugar reward (dopamine, no food patch)">Sugar</button>
+        <button id="btn-reset" title="restart the fly from the seed">Reset</button>
       </div>
+      <div id="action" class="muted mono" style="font-size:11px;margin-top:6px">ready - press Auto life to watch the fly live</div>
     </div>
     <div class="panel">
       <h2>Learning curve (reward window)</h2>

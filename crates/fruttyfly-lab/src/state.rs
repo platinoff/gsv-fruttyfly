@@ -41,6 +41,8 @@ pub struct LabState {
     pub token: Option<String>,
     /// Built wasm brain served to the page (missing file = server brain only).
     pub wasm_path: String,
+    /// Autonomous life rate in ticks per second (0 = manual only).
+    pub auto_ticks_per_sec: u32,
     seq: u64,
     events: broadcast::Sender<ConsoleLine>,
 }
@@ -60,6 +62,7 @@ impl LabState {
             seed,
             token: None,
             wasm_path: "web/fruttyfly_wasm.wasm".to_string(),
+            auto_ticks_per_sec: 0,
             seq: 0,
             events,
         };
@@ -197,6 +200,20 @@ impl LabState {
         })
     }
 
+    /// Set the autonomous life rate (0 stops it); capped at 200 ticks/s.
+    pub fn set_auto(&mut self, ticks_per_sec: u32) -> Value {
+        self.auto_ticks_per_sec = ticks_per_sec.min(200);
+        self.log(
+            "auto",
+            if self.auto_ticks_per_sec == 0 {
+                "auto life off".to_string()
+            } else {
+                format!("auto life {} ticks/s", self.auto_ticks_per_sec)
+            },
+        );
+        json!({ "ok": true, "auto_ticks_per_sec": self.auto_ticks_per_sec })
+    }
+
     /// Compact spike raster: per step, the indices of the neurons that spiked.
     pub fn raster_json(&self, limit: usize) -> Value {
         let brain = &self.organism.brain;
@@ -266,6 +283,7 @@ impl LabState {
             "ok": true,
             "seed": self.seed,
             "hub": self.hub,
+            "auto_ticks_per_sec": self.auto_ticks_per_sec,
             "tick": o.tick,
             "fly": { "x": o.body.x, "y": o.body.y, "heading": o.body.heading, "energy": o.body.energy },
             "brain": {
@@ -390,6 +408,16 @@ mod tests {
         let v = lab.stimulus(0.5);
         assert!(v["dopamine"].as_f64().unwrap() > 0.0);
         assert_eq!(lab.organism.stats.meals, 0);
+    }
+
+    #[test]
+    fn auto_rate_is_capped_and_in_the_snapshot() {
+        let mut lab = LabState::new(3);
+        let v = lab.set_auto(500);
+        assert_eq!(v["auto_ticks_per_sec"], 200);
+        assert_eq!(lab.snapshot()["auto_ticks_per_sec"], 200);
+        lab.set_auto(0);
+        assert_eq!(lab.snapshot()["auto_ticks_per_sec"], 0);
     }
 
     #[tokio::test]
