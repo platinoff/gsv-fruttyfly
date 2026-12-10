@@ -6,7 +6,9 @@
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
 | Версія | `0.1.0` (FF-0 scaffold, 2026-12-09) |
-| HEAD | перший коміт FF-0 - дивись `git log -1 --oneline` |
+| HEAD | серія FF-0 на main: `d0983c3` scaffold · `139a606` kit wiring · handoff-коміт поверх (clean, без remote) |
+| Тікети | FF-0 `t-1796862185784492100` **done** · FF-1…FF-8 open · FF-9/FF-10 owner-gated |
+| GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead 1, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
 | Гейти | fmt ✓ · clippy `-D warnings` ✓ · **101 тест** ✓ · `cargo xtask wasm` ✓ (193 407 B) |
 | Ratio | Rust 95.0% коду (`.rs` / `.rs+.js+.json`) |

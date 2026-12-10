@@ -28,7 +28,10 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo xtask wasm`: 193 407 B artifact
 - web lab live on `127.0.0.1:9781` (health/state/page 200, then stopped)
 - registered in `S:/rust/GSV/docs/gsv/PRODUCTS.md` and `gsv.code-workspace`
+  (GSV commit `7f5f89c`); kit wiring `ok`
 - docs: README, CONCEPT, TZ, RESEARCH, ARCHITECTURE, PLAN, HANDOFF, NEXT
+- repo commits: `d0983c3` (scaffold) + `139a606` (kit wiring); board ticket
+  FF-0 `t-1796862185784492100` closed `done` with this evidence
 
 ## Working agreements
 
