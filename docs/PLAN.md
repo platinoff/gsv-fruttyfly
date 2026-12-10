@@ -143,6 +143,18 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **160 passed / 0 failed**; clippy clean
 - board ticket FF-7 `t-1796862186388736100` closed `done`
 
+## FF-8 evidence (done 2026-12-09)
+
+- `train --json`, `fly --watch [--interval-secs] [--count]` (one organism,
+  20 ticks per snapshot) and `checkpoint save|load` on the full-state v2
+  checkpoint
+- exit codes verified: 0 on success, 1 on a failed command (clap usage
+  errors stay 2)
+- smoke output: train 2x100 as JSON, 2 watch snapshots, checkpoint saved at
+  tick 50 then loaded and advanced to 60
+- `cargo test --workspace`: **163 passed / 0 failed**; clippy clean
+- board ticket FF-8 `t-1796862186497497600` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

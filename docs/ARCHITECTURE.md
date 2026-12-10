@@ -137,11 +137,12 @@ open so the token can be entered.
 ```
 fruttyfly [--hub URL] [--seed N] <command>
   run        [--ticks N] [--verbose] [--train] [--json]
-  train      [--episodes N] [--ticks N]
+  train      [--episodes N] [--ticks N] [--json]
   mesh       [--json] [--join] [--polls N] [--interval-secs S]  # live hub probe
   lab        [--port 9781] [--allow-lan] [--token T]
   connectome [--json]
-  fly        [--json]                 # 20-tick warm-up snapshot
+  fly        [--json] [--watch] [--interval-secs S] [--count N]
+  checkpoint save --out FILE [--ticks N] | load --input FILE [--ticks N]
   bench      [--ticks N] [--json]     # measured us/tick, ticks/s
   learn-bench [--seeds N] [--ticks N] [--json]  # learning vs frozen control
   foraging-bench [--seeds N] [--episodes N] [--ticks N] [--json]
@@ -202,5 +203,5 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 | `fruttyfly-hub` | 24 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, poll loop, group result assembly, error propagation |
 | `fruttyfly-lab` | 19 | state ring, tick cap, snapshot shape, reset, stimulus, affordance control, raster, SSE broadcast, token gate, wasm file, router endpoints |
 | `fruttyfly-wasm` | 5 | ABI before/after init, state buffer, state JSON shape |
-| `fruttyfly-cli` | 9 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench, mesh join/polls, mesh-compute |
-| **total** | **160** | |
+| `fruttyfly-cli` | 12 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench, mesh join/polls, mesh-compute, fly watch, train json, checkpoint roundtrip |
+| **total** | **163** | |

@@ -5,15 +5,15 @@
 | Що | Значення |
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
-| Версія | `0.1.0` (FF-7 wasm brain in the page, 2026-12-09) |
-| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-7-коміти поверх (clean, без remote) |
-| Тікети | FF-0…FF-7 **done** · FF-8 · FF-11 · FF-12 open · FF-9/FF-10 owner-gated |
+| Версія | `0.1.0` (FF-8 CLI polish, 2026-12-09) |
+| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-8-коміти поверх (clean, без remote) |
+| Тікети | FF-0…FF-8 **done** · FF-11 · FF-12 open · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **160 тестів** ✓ · `cargo xtask wasm` ✓ · bench 55.4 µs/тік (debug) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm live |
-| Ratio | Rust 95.4% коду (`.rs` / `.rs+.js+.json`) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **163 тестів** ✓ · `cargo xtask wasm` ✓ · bench 55.4 µs/тік (debug) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm live · CLI checkpoint/watch smoke |
+| Ratio | Rust 95.5% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | FF-0…FF-7 закрито; наступний бенд - FF-8 (CLI polish) |
+| Стан | FF-0…FF-8 закрито; далі FF-11/FF-12 (open) і FF-9/FF-10 (owner-gated) |
 
 ## Що вже є
 
@@ -61,11 +61,14 @@
   інстанціює його через raw ABI, крокує локально і читає стан через
   `ff_state_json`; «Sync to server» швидко доганяє серверний тік (детермінізм
   seed+ticks), «Verify +50» порівнює wasm і сервер після 50 тіків.
+- **FF-8 CLI polish**: `train --json`, `fly --watch [--interval-secs]
+  [--count]`, `checkpoint save|load` на повному v2-чекпойнті; exit 0 на
+  успіх, 1 на помилку команди (clap usage - 2).
 
 ## Наступні кроки (у порядку)
 
-1. **FF-8** CLI polish (checkpoint save/load, fly --watch, JSON, exit codes).
-2. **FF-11** (homeostatic excitability) + **FF-12** (MBON→motor influence).
+1. **FF-11** homeostatic excitability + shape-safe plasticity API.
+2. **FF-12** MBON→motor influence (make learned valence change behaviour).
 3. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
 
 ## Важливо

@@ -58,6 +58,9 @@ cargo run -p fruttyfly-cli -- run --ticks 300 --train
 cargo run -p fruttyfly-cli -- bench --ticks 5000
 cargo run -p fruttyfly-cli -- learn-bench --seeds 5 --ticks 3000
 cargo run -p fruttyfly-cli -- foraging-bench --seeds 5 --episodes 10 --ticks 300
+cargo run -p fruttyfly-cli -- fly --watch --count 3
+cargo run -p fruttyfly-cli -- checkpoint save --out target/fly.json --ticks 500
+cargo run -p fruttyfly-cli -- checkpoint load --input target/fly.json --ticks 100
 cargo run -p fruttyfly-cli -- mesh --join --polls 2
 cargo run -p fruttyfly-cli -- mesh-compute --shards 2
 cargo run -p fruttyfly-cli -- lab --port 9781     # open http://127.0.0.1:9781/

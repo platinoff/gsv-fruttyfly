@@ -3,6 +3,8 @@
 //! Every command is a thin adapter over the library crates: the CLI owns no
 //! simulation logic, it only formats and dispatches.
 
+use std::path::PathBuf;
+
 use clap::{Parser, Subcommand};
 use fruttyfly_core::{circuits, Affordance, Organism};
 use fruttyfly_hub::{HubClient, UreqTransport, DEFAULT_HUB};
@@ -47,6 +49,9 @@ enum Command {
         /// Ticks per episode.
         #[arg(long, default_value_t = 200)]
         ticks: u64,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
     },
     /// Probe the GSV mesh through the hub.
     Mesh {
@@ -101,6 +106,20 @@ enum Command {
         /// Machine-readable output.
         #[arg(long)]
         json: bool,
+        /// Keep printing a snapshot every interval.
+        #[arg(long)]
+        watch: bool,
+        /// Seconds between watch snapshots.
+        #[arg(long, default_value_t = 1)]
+        interval_secs: u64,
+        /// Snapshots in watch mode (0 = until interrupted).
+        #[arg(long, default_value_t = 0)]
+        count: u64,
+    },
+    /// Save or load a full-state checkpoint.
+    Checkpoint {
+        #[command(subcommand)]
+        action: CheckpointAction,
     },
     /// Compare learning against a frozen control over matched seeds.
     LearnBench {
@@ -140,6 +159,28 @@ enum Command {
     },
 }
 
+#[derive(Debug, Subcommand)]
+enum CheckpointAction {
+    /// Run the fly, then save its full state.
+    Save {
+        /// Output JSON path.
+        #[arg(long)]
+        out: PathBuf,
+        /// Ticks before saving.
+        #[arg(long, default_value_t = 200)]
+        ticks: u64,
+    },
+    /// Load a checkpoint, keep running and print the result.
+    Load {
+        /// Input JSON path.
+        #[arg(long)]
+        input: PathBuf,
+        /// Extra ticks after loading.
+        #[arg(long, default_value_t = 50)]
+        ticks: u64,
+    },
+}
+
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     let cli = Cli::parse();
@@ -160,7 +201,11 @@ async fn run(cli: Cli) -> Result<(), String> {
             train,
             json,
         } => run_fly(cli.seed, ticks, verbose, train, json),
-        Command::Train { episodes, ticks } => train(cli.seed, episodes, ticks),
+        Command::Train {
+            episodes,
+            ticks,
+            json,
+        } => train(cli.seed, episodes, ticks, json),
         Command::Mesh {
             json,
             join,
@@ -179,7 +224,13 @@ async fn run(cli: Cli) -> Result<(), String> {
             token,
         } => lab(cli.seed, &cli.hub, port, allow_lan, token).await,
         Command::Connectome { json } => connectome(cli.seed, json),
-        Command::Fly { json } => snapshot(cli.seed, json),
+        Command::Fly {
+            json,
+            watch,
+            interval_secs,
+            count,
+        } => snapshot(cli.seed, json, watch, interval_secs, count),
+        Command::Checkpoint { action } => checkpoint(cli.seed, action),
         Command::Bench { ticks, json } => bench(cli.seed, ticks, json),
         Command::LearnBench { seeds, ticks, json } => learn_bench(seeds, ticks, json),
         Command::ForagingBench {
@@ -256,17 +307,28 @@ fn run_fly(seed: u64, ticks: u64, verbose: bool, train: bool, json: bool) -> Res
     Ok(())
 }
 
-fn train(seed: u64, episodes: u32, ticks: u64) -> Result<(), String> {
+fn train(seed: u64, episodes: u32, ticks: u64, json: bool) -> Result<(), String> {
     let mut org = Organism::new(seed);
+    let mut reports = Vec::new();
     for i in 0..episodes {
         let ep = org.train_episode(ticks);
+        if json {
+            reports.push(ep);
+        } else {
+            println!(
+                "episode {i}: {} ticks, reward +{:.3}, meals {}, best {}, eps {:.3}",
+                ep.ticks,
+                ep.reward,
+                ep.meals,
+                ep.best_affordance.as_str(),
+                ep.epsilon
+            );
+        }
+    }
+    if json {
         println!(
-            "episode {i}: {} ticks, reward +{:.3}, meals {}, best {}, eps {:.3}",
-            ep.ticks,
-            ep.reward,
-            ep.meals,
-            ep.best_affordance.as_str(),
-            ep.epsilon
+            "{}",
+            serde_json::to_string_pretty(&reports).map_err(|e| e.to_string())?
         );
     }
     Ok(())
@@ -440,34 +502,81 @@ fn connectome(seed: u64, json: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn snapshot(seed: u64, json: bool) -> Result<(), String> {
+fn snapshot(
+    seed: u64,
+    json: bool,
+    watch: bool,
+    interval_secs: u64,
+    count: u64,
+) -> Result<(), String> {
     let mut org = Organism::new(seed);
-    let reports = org.run(20);
-    let last = reports.last().cloned();
-    if json {
-        let v = json!({
-            "seed": seed,
-            "tick": org.tick,
-            "last": last,
-            "meals": org.stats.meals,
-            "total_reward": org.stats.total_reward,
-        });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
-        );
-    } else if let Some(r) = last {
-        println!(
-            "seed {seed} t{} pos ({:+.3},{:+.3}) h {:+.2} energy {:.2} kc {}/64 afford {} reward {:.3}",
-            r.tick,
-            r.x,
-            r.y,
-            r.heading,
-            r.energy,
-            r.kc_active,
-            r.affordance.as_str(),
-            r.reward
-        );
+    let mut n = 0u64;
+    loop {
+        let reports = org.run(20);
+        let last = reports.last().cloned();
+        if json {
+            let v = json!({
+                "seed": seed,
+                "tick": org.tick,
+                "last": last,
+                "meals": org.stats.meals,
+                "total_reward": org.stats.total_reward,
+            });
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
+            );
+        } else if let Some(r) = last {
+            println!(
+                "seed {seed} t{} pos ({:+.3},{:+.3}) h {:+.2} energy {:.2} kc {}/64 afford {} reward {:.3}",
+                r.tick,
+                r.x,
+                r.y,
+                r.heading,
+                r.energy,
+                r.kc_active,
+                r.affordance.as_str(),
+                r.reward
+            );
+        }
+        n += 1;
+        if !watch || (count > 0 && n >= count) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(interval_secs.max(1)));
+    }
+    Ok(())
+}
+
+fn checkpoint(seed: u64, action: CheckpointAction) -> Result<(), String> {
+    match action {
+        CheckpointAction::Save { out, ticks } => {
+            let mut org = Organism::new(seed);
+            let _ = org.run(ticks);
+            org.save(&out)
+                .map_err(|e| format!("save {}: {e}", out.display()))?;
+            println!(
+                "saved {} - seed {seed}, tick {}, reward {:.3}, meals {}",
+                out.display(),
+                org.tick,
+                org.stats.total_reward,
+                org.stats.meals
+            );
+        }
+        CheckpointAction::Load { input, ticks } => {
+            let mut org = Organism::load(&input)?;
+            let before = org.tick;
+            let _ = org.run(ticks);
+            println!(
+                "loaded {} - tick {before} -> {}, reward {:.3}, meals {}, pos ({:+.3},{:+.3})",
+                input.display(),
+                org.tick,
+                org.stats.total_reward,
+                org.stats.meals,
+                org.body.x,
+                org.body.y
+            );
+        }
     }
     Ok(())
 }
@@ -928,6 +1037,66 @@ mod tests {
                 json: false
             }
         ));
+    }
+
+    #[test]
+    fn fly_watch_parses() {
+        let cli = Cli::try_parse_from([
+            "fruttyfly",
+            "fly",
+            "--watch",
+            "--count",
+            "2",
+            "--interval-secs",
+            "0",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Fly {
+                json: false,
+                watch: true,
+                interval_secs: 0,
+                count: 2
+            }
+        ));
+    }
+
+    #[test]
+    fn train_parses_json() {
+        let cli = Cli::try_parse_from(["fruttyfly", "train", "--json"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Train {
+                episodes: 4,
+                ticks: 200,
+                json: true
+            }
+        ));
+    }
+
+    #[test]
+    fn checkpoint_save_and_load_roundtrip() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/cli-checkpoint.json");
+        checkpoint(
+            7,
+            CheckpointAction::Save {
+                out: path.clone(),
+                ticks: 50,
+            },
+        )
+        .unwrap();
+        assert!(path.exists());
+        checkpoint(
+            7,
+            CheckpointAction::Load {
+                input: path.clone(),
+                ticks: 10,
+            },
+        )
+        .unwrap();
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
