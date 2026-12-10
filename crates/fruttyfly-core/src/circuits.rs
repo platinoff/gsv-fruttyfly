@@ -311,11 +311,15 @@ impl FlyBrain {
                 weight: 0.3,
             });
         }
+        // Approach MBONs keep the gait going, avoid MBONs hit the brake. The
+        // 0..MBON/2 / MBON/2..MBON split is a documented modelling choice: the
+        // learned KC->MBON weights must be able to change the motor command.
         for j in 0..MBON {
+            let target = if j < MBON / 2 { 0 } else { 1 };
             edges.push(Edge {
                 pre: groups.mbon + j,
-                post: groups.motor + j % MOTOR,
-                weight: 0.35,
+                post: groups.motor + target,
+                weight: 6.0,
             });
         }
 
@@ -402,10 +406,11 @@ impl FlyBrain {
         }
 
         // Central pattern drive keeps the fly walking even without sensory
-        // input; sensory and valence circuits modulate it. The drive must sit
-        // well above threshold or the pacemaker is too slow to explore.
+        // input; sensory and valence circuits modulate it. The forward unit is
+        // the gait; the brake unit sits below threshold on purpose so only
+        // avoid MBONs (or compass input) can stop the fly.
         external[self.groups.motor] += 4.0;
-        external[self.groups.motor + 1] += 3.0;
+        external[self.groups.motor + 1] += 0.4;
 
         let mut currents = self.net.propagate(&external);
         let kc_range = self.groups.kenyon_range();
@@ -732,6 +737,32 @@ mod tests {
         snap.net.states.pop();
         let mut other = FlyBrain::new(3);
         assert!(!other.restore_state(&snap));
+    }
+
+    #[test]
+    fn plastic_weights_change_motor_output() {
+        let mut low = FlyBrain::new(3);
+        let mut high = FlyBrain::new(3);
+        low.kc_mbon.fill(0.0);
+        high.kc_mbon.fill(4.0);
+        low.sync_plastic();
+        high.sync_plastic();
+        let mut moved = false;
+        for _ in 0..300 {
+            low.stimulate_odor(&[1.0, 0.5]);
+            high.stimulate_odor(&[1.0, 0.5]);
+            low.stimulate_heading(0.3);
+            high.stimulate_heading(0.3);
+            low.stimulate_reward(0.5);
+            high.stimulate_reward(0.5);
+            let a = low.step().motor;
+            let b = high.step().motor;
+            if a != b {
+                moved = true;
+                break;
+            }
+        }
+        assert!(moved, "KC->MBON weights never changed the motor command");
     }
 
     #[test]

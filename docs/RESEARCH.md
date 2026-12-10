@@ -175,13 +175,14 @@ costs ~5-10 ms of CPU in debug, so thousands of flies could run on one hub.
 
 | Arm | Reward | Meals | Weight drift |
 |---|---|---|---|
-| learning | 0.200 | 4 | 0.0028 |
+| learning | 0.200 | 4 | 0.0369 |
 | frozen control | 0.200 | 4 | 0.0000 |
 
 Verdict: **no clear effect** at this scale. Plasticity demonstrably changes
-the weights (drift 0.0028 vs 0), but does not yet improve foraging within
-3000 ticks. Reported as-is; FF-3 owns the longer/varied benchmark and a
-learning-rate sweep. No claim beyond these numbers.
+the weights (drift 0.0369 vs 0 after the FF-12 learning-rate tune), but does
+not yet improve foraging within 3000 ticks. Reported as-is; FF-3 owns the
+longer/varied benchmark and a learning-rate sweep. No claim beyond these
+numbers.
 
 ### Foraging benchmark (FF-3, 2026-12-09)
 
@@ -195,7 +196,7 @@ and 6 food patches; reward is the mean per run over 5 seeds.
 |---|---|---|---|---|---|---|
 | 1 | 0.000 | 0.000 | 0.400 | 0.400 | 0.400 | 0.600 |
 | 3 | 1.200 | 1.200 | 2.200 | 2.400 | 2.400 | 2.200 |
-| 6 | 1.600 | 1.600 | 3.950 | 4.600 | 4.600 | 4.000 |
+| 6 | 2.000 | 1.800 | 3.950 | 4.600 | 4.600 | 4.000 |
 
 Verdicts (5% band): at 300 ticks - **baseline ahead** at every density; at
 1000 ticks - **baseline ahead** at 1 patch, **no clear effect** at 3 and 6.
@@ -218,10 +219,12 @@ Two facts are reported as-is:
 1. **Learning does not beat a random walk** in this world. At the short
    horizon the random walk earns 2-3x more; at the long horizon the fly
    catches up but never leads.
-2. **The learning and frozen arms are identical in every reported field**
-   (reward, meals, per-episode curve) across all densities and both horizons.
-   Plasticity moves the weights (`learn-bench` drift 0.0028 vs 0) but changes
-   no measurable behaviour in 15 000 simulated ticks.
+2. **At FF-3 time the learning and frozen arms were identical** in every
+   reported field (reward, meals, per-episode curve) across all densities and
+   both horizons: plasticity moved the weights (`learn-bench` drift ~0.04
+   after the FF-12 tune) but changed no measurable behaviour in 15 000
+   simulated ticks. FF-12 rebuilt the MBON -> motor readout and split the
+   arms at 6 patches / 300 ticks (update below).
 
 Honest reading: within this model the fly explores more slowly than a random
 walk (slow heading drift, ends up pinned at the arena wall), Kenyon cells
@@ -229,6 +232,14 @@ burst mainly near food, and whatever the mushroom body changes does not
 survive the MBON -> motor bottleneck. This is a statement about the model,
 not about real flies. Follow-ups: FF-11 (homeostatic excitability) and the
 motor-influence ticket opened from this report.
+
+**FF-12 update (2026-12-09):** the MBON -> motor readout was rebuilt
+(approach MBONs excite the forward unit, avoid MBONs hit the brake, the brake
+pacemaker dropped to 0.4, eta raised to 0.2). The learning and frozen arms
+are now different at 6 food patches / 300 ticks (2.000 vs 1.800, still behind
+the random walk's 3.950); at 1 and 3 patches they tie at this sample size and
+the 1000-tick arms reconverge. Two tests prove learned weights change the
+motor command; the foraging advantage remains unproven.
 
 ### Mesh compute: KC->MBON slab (FF-5, 2026-12-09)
 

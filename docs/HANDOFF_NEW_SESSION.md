@@ -5,15 +5,15 @@
 | Що | Значення |
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
-| Версія | `0.1.0` (FF-11 homeostatic excitability, 2026-12-09) |
-| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-8 + FF-11-коміти поверх (clean, без remote) |
-| Тікети | FF-0…FF-8 · FF-11 **done** · FF-12 open · FF-9/FF-10 owner-gated |
+| Версія | `0.1.0` (FF-12 MBON→motor influence, 2026-12-09) |
+| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-8 + FF-11 + FF-12-коміти поверх (clean, без remote) |
+| Тікети | FF-0…FF-8 · FF-11 · FF-12 **done** · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **169 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~95 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm live · CLI checkpoint/watch smoke |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **171 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~100 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm live · CLI checkpoint/watch smoke |
 | Ratio | Rust 95.6% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | FF-0…FF-8 + FF-11 закрито; лишився FF-12 (open) + FF-9/FF-10 (owner-gated) |
+| Стан | усі FF-тікети FF-0…FF-8, FF-11, FF-12 закрито; лишились owner-gated FF-9/FF-10 |
 
 ## Що вже є
 
@@ -68,11 +68,15 @@
   serde-дефолти) на MBON і APL; `apply_compartments` тепер `Result` -
   невідповідність форм це помилка, а не тихий нуль; property-тести на всі
   розміри популяцій.
+- **FF-12 MBON→motor influence**: readout перебудовано (approach MBON → forward,
+  avoid MBON → brake, вага 6.0; brake-pacemaker 3.0→0.4; eta 0.01→0.2);
+  два тести доводять, що навчені ваги змінюють моторну команду, і foraging на
+  6 food/300 тіків більше не однаковий (learn 2.0 vs frozen 1.8; random 3.95
+  досі попереду).
 
 ## Наступні кроки (у порядку)
 
-1. **FF-12** MBON→motor influence (make learned valence change behaviour).
-2. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
+1. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
 
 ## Важливо
 

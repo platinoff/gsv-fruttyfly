@@ -439,6 +439,46 @@ mod tests {
     }
 
     #[test]
+    fn learned_weights_change_the_trajectory() {
+        let mut trained = Organism::new(1);
+        let mut frozen = Organism::new(1);
+        frozen.learning_enabled = false;
+        // Feed both flies identically: a patch kept under the body.
+        for _ in 0..120 {
+            for org in [&mut trained, &mut frozen] {
+                org.world.food[0].x = org.body.x;
+                org.world.food[0].y = org.body.y;
+                org.world.food[0].amount = 1.0;
+                org.tick();
+            }
+        }
+        assert!(trained.stats.meals > 0 && frozen.stats.meals > 0);
+        assert!(
+            trained
+                .brain
+                .kc_mbon
+                .iter()
+                .zip(&frozen.brain.kc_mbon)
+                .any(|(a, b)| (a - b).abs() > 1e-6),
+            "learning never moved a weight"
+        );
+        // Same world, same seed, different learned weights: the motor commands
+        // must diverge now (FF-12).
+        trained.world.food.clear();
+        frozen.world.food.clear();
+        let mut differs = false;
+        for _ in 0..300 {
+            let a = trained.tick();
+            let b = frozen.tick();
+            if a.motor_forward != b.motor_forward || a.motor_turn != b.motor_turn {
+                differs = true;
+                break;
+            }
+        }
+        assert!(differs, "learned weights never changed the motor command");
+    }
+
+    #[test]
     fn train_episode_reports_reward() {
         let mut org = Organism::new(8);
         let ep = org.train_episode(500);

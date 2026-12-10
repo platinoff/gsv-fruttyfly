@@ -171,6 +171,24 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **169 passed / 0 failed**; clippy clean
 - board ticket FF-11 `t-1796866765545345900` closed `done`
 
+## FF-12 evidence (done 2026-12-09)
+
+- root cause: the MBON->motor readout was behaviourally dead - the brake unit
+  was driven far above threshold and every MBON targeted an arbitrary motor
+  cell, so learned weights never changed a motor command
+- readout rebuilt: approach MBONs (0..4) excite the forward unit, avoid MBONs
+  (4..8) hit the brake (weight 6.0); the brake pacemaker dropped 3.0 -> 0.4 so
+  only MBONs or compass input can stop the fly; learning rate eta 0.01 -> 0.2
+- two tests: `plastic_weights_change_motor_output` (circuit) and
+  `learned_weights_change_the_trajectory` (organism, after meals)
+- foraging 300 ticks: 6 patches no longer identical - learn 2.000 vs frozen
+  1.800 (still behind the random walk's 3.950); 1/3 patches tie at this sample
+  size and the 1000-tick arms reconverge
+- honest limit: the effect is small - MBON output is only weakly graded by the
+  learned weights, so this proves the pathway, not a foraging advantage
+- `cargo test --workspace`: **171 passed / 0 failed**; clippy clean
+- board ticket FF-12 `t-1796868626762722700` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

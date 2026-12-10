@@ -47,7 +47,7 @@ impl ThreeFactorRule {
     /// Rule for a `n_post x n_pre` weight matrix.
     pub fn new(n_pre: usize, n_post: usize) -> Self {
         Self {
-            eta: 0.01,
+            eta: 0.2,
             decay: 0.95,
             w_min: 0.0,
             w_max: 4.0,
