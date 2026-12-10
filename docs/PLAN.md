@@ -376,6 +376,30 @@ speedup - the local brain stays the default and the fallback.
 
 Epic **MB-0** on the board.
 
+**MB-2 evidence (done 2026-12-10):** `fruttyfly mesh-forward` cuts
+`FlyBrain::propagate_matrix()` (dense 105x105 from the connectome edges) into
+one slab per population, uploads each slab to the hub weight store, runs one
+`weights_matvec` group per population and assembles the verified partial
+currents locally; the fly then runs its own k-WTA + fire and compares the spike
+vector with the plain local brain.
+
+- core: `Groups::population_ranges()` (ranges tile 0..TOTAL with no gaps) and
+  `FlyBrain::propagate_matrix()` (tested equal to the sparse graph propagate)
+- hub: `fruttyfly-hub::forward` (`slabs_from_matrix`, `shards_for`,
+  `distributed_forward`, `assemble`, `ForwardReport`) with fake-transport tests
+- live on 127.0.0.1:9999, seed 7, 1000-tick warm-up, 6 populations: every group
+  complete, shards ran on peers #39 and #45, hub `max_err_model` 0.0,
+  assembled-vs-local `max_err` 0.0 (horizon 1e-2), spike vector identical
+  (0 differing), **34.5 s per distributed tick** vs ~173 us local propagate
+  (debug) - latency, exactly as the band frame says
+- APL (one neuron) stays local: a one-row slab is a single task, and the hub
+  returns no group id for single-shard tasks
+- honest limit: the `weights_matvec_block` lane cannot carry this today - the
+  hub keeps only `max_err_model` for block tasks (no per-item partial vectors
+  in group results) and routes block tasks to browser peers only. The block
+  body helper stays in `fruttyfly-hub::ops` for lanes that do not need values.
+- 207 tests / 0 failed, clippy `-D warnings` clean, fmt clean
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

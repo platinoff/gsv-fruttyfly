@@ -86,6 +86,21 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Run the fly's propagate matrix across mesh peers and assemble locally.
+    MeshForward {
+        /// Requested shards per population (clamped to the rows' divisors).
+        #[arg(long, default_value_t = 2)]
+        shards: usize,
+        /// Ticks of fly life before the spike vector and matrix are taken.
+        #[arg(long, default_value_t = 1000)]
+        warmup_ticks: u64,
+        /// Seconds to wait for each population group.
+        #[arg(long, default_value_t = 90)]
+        wait_secs: u64,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
     /// Serve the web lab.
     Lab {
         /// Loopback port.
@@ -222,6 +237,12 @@ async fn run(cli: Cli) -> Result<(), String> {
             wait_secs,
             json,
         } => mesh_compute(&cli.hub, cli.seed, shards, warmup_ticks, wait_secs, json),
+        Command::MeshForward {
+            shards,
+            warmup_ticks,
+            wait_secs,
+            json,
+        } => mesh_forward(&cli.hub, cli.seed, shards, warmup_ticks, wait_secs, json),
         Command::Lab {
             port,
             allow_lan,
@@ -860,6 +881,189 @@ fn mesh_compute(
     }
     if !complete {
         println!("  INCOMPLETE: the group did not finish within {wait_secs} s");
+    }
+    Ok(())
+}
+
+/// Distributed forward (MB-2): cut the fly's propagation matrix into one slab
+/// per population, run each slab as its own mesh matvec group, gather the
+/// verified partial currents and assemble them locally. The spike assembly
+/// (k-WTA + fire) stays in the fly and is compared with the plain local brain.
+///
+/// The `weights_matvec_block` lane cannot carry the values back today (the hub
+/// keeps only `max_err_model` for block tasks and routes them to browser peers
+/// only), so the forward uses per-population `weights_matvec` groups.
+fn mesh_forward(
+    hub: &str,
+    seed: u64,
+    shards: usize,
+    warmup_ticks: u64,
+    wait_secs: u64,
+    json: bool,
+) -> Result<(), String> {
+    // 1. One real fly: keep the richest spike vector of the warm-up window
+    //    (a one-spike tick would make most population slabs trivial zeros).
+    let mut org = Organism::new(seed);
+    let mut spikes: Option<Vec<bool>> = None;
+    let mut best_active = 0;
+    for _ in 0..warmup_ticks.max(1) {
+        org.tick();
+        let last = org.brain.net.last_spikes();
+        let active = last.iter().filter(|s| **s).count();
+        if active > best_active {
+            best_active = active;
+            spikes = Some(last.to_vec());
+        }
+    }
+    let spikes = spikes.ok_or_else(|| {
+        format!("no spikes in {warmup_ticks} warm-up ticks; raise --warmup-ticks")
+    })?;
+    let x = fruttyfly_hub::forward::spikes_f32(&spikes);
+    let dim = circuits::TOTAL;
+    let w = org.brain.propagate_matrix();
+    let ranges = org.brain.groups.population_ranges();
+    let slabs = fruttyfly_hub::forward::slabs_from_matrix(&w, dim, &ranges);
+
+    // 2. Local reference: the same W*x, then the local fire path.
+    let local_currents = fruttyfly_core::dense_matvec(&w, dim, dim, &x);
+    let kc_range = org.brain.groups.kenyon_range();
+    let mut local_c = local_currents.clone();
+    circuits::kwta_in_place(&mut local_c[kc_range.clone()], circuits::KC_SPARSE);
+    let local_spikes = org.brain.net.clone().fire(&local_c);
+
+    // 3. Only populations with at least two rows can form a hub group: a
+    //    single-shard task has no group id, so the one-cell APL stays local.
+    let mesh_slabs: Vec<_> = slabs.iter().filter(|s| s.rows >= 2).cloned().collect();
+    let local_pops: Vec<_> = slabs
+        .iter()
+        .filter(|s| s.rows < 2)
+        .map(|s| json!({ "name": s.name, "rows": s.rows, "reason": "single row is a single task, not a group" }))
+        .collect();
+
+    // 4. Join the mesh and run one distributed forward round.
+    let mut client = HubClient::new(UreqTransport::new(hub.to_string()));
+    let cores = std::thread::available_parallelism()
+        .map(|n| n.get() as u64)
+        .unwrap_or(1);
+    let peer_id = client.join(
+        "fruttyfly",
+        &format!("gsv-fruttyfly/{}", env!("CARGO_PKG_VERSION")),
+        fruttyfly_hub::DEVICE_CLASS,
+        cores,
+        0,
+    )?;
+    let started = std::time::Instant::now();
+    let report =
+        fruttyfly_hub::forward::distributed_forward(&client, &mesh_slabs, &x, shards, wait_secs)?;
+    let wall_s = started.elapsed().as_secs_f64();
+
+    // 5. Assemble: local currents everywhere, mesh partials where a peer
+    //    returned them. Then compare currents and the spike vector.
+    let mut assembled = local_currents.clone();
+    for p in &report.populations {
+        for (i, v) in p.partial.iter().take(p.rows).enumerate() {
+            assembled[p.offset + i] = *v;
+        }
+    }
+    let local_err = fruttyfly_core::max_abs_diff(&assembled, &local_currents);
+    let mut mesh_c = assembled.clone();
+    circuits::kwta_in_place(&mut mesh_c[kc_range], circuits::KC_SPARSE);
+    let mesh_spikes = org.brain.net.clone().fire(&mesh_c);
+    let differing = local_spikes
+        .iter()
+        .zip(&mesh_spikes)
+        .filter(|(a, b)| a != b)
+        .count();
+
+    // 6. Local propagate micro-benchmark for the honest latency ratio.
+    let iters = 10_000u32;
+    let t = std::time::Instant::now();
+    let mut acc = 0.0f32;
+    for _ in 0..iters {
+        acc += fruttyfly_core::dense_matvec(&w, dim, dim, &x)[0];
+    }
+    std::hint::black_box(acc);
+    let local_us = t.elapsed().as_secs_f64() * 1e6 / f64::from(iters);
+
+    let v = json!({
+        "hub": hub,
+        "peer_id": peer_id,
+        "device_class": fruttyfly_hub::DEVICE_CLASS,
+        "spikes_active": spikes.iter().filter(|s| **s).count(),
+        "populations": report.populations,
+        "local_populations": local_pops.clone(),
+        "complete": report.complete(),
+        "hub_max_err_model": report.max_err_model(),
+        "mesh_peers": report.peers(),
+        "local_max_err": local_err,
+        "spike_vector": {
+            "local_active": local_spikes.iter().filter(|s| **s).count(),
+            "mesh_active": mesh_spikes.iter().filter(|s| **s).count(),
+            "differing": differing,
+        },
+        "wall_secs": wall_s,
+        "distributed_tick_ms": wall_s * 1000.0,
+        "local_propagate_us": local_us,
+    });
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
+    println!(
+        "mesh forward: peer #{peer_id} ({}) on {hub} - {} active spikes over {} neurons",
+        fruttyfly_hub::DEVICE_CLASS,
+        spikes.iter().filter(|s| **s).count(),
+        dim
+    );
+    println!(
+        "  {:>9} {:>5} {:>4} {:>4} {:>4}  {:>10}  {:>10}  group",
+        "population", "rows", "shr", "dsh", "done", "hub max_err", "wait secs"
+    );
+    for p in &report.populations {
+        println!(
+            "  {:>9} {:>5} {:>4} {:>4} {:>4}  {:>10.3e}  {:>10}  {} peers {:?}",
+            p.name,
+            p.rows,
+            p.shards,
+            p.shards_done,
+            p.complete,
+            p.max_err_model,
+            p.waited_secs,
+            p.group,
+            p.peers
+        );
+    }
+    println!(
+        "  assembled max_err vs local {local_err:.3e} (horizon 1e-2) - hub-verified {:.3e}",
+        report.max_err_model()
+    );
+    for lp in &local_pops {
+        println!(
+            "  local: {} ({} rows) - {}",
+            lp["name"], lp["rows"], lp["reason"]
+        );
+    }
+    println!(
+        "  spike vector: local {} active, mesh {} active, differing {}",
+        local_spikes.iter().filter(|s| **s).count(),
+        mesh_spikes.iter().filter(|s| **s).count(),
+        differing
+    );
+    println!(
+        "  distributed tick {:.0} ms vs local propagate {local_us:.2} us ({:.0}x)",
+        wall_s * 1000.0,
+        wall_s * 1e6 / local_us.max(1e-9)
+    );
+    if !report.complete() {
+        println!("  INCOMPLETE: a population group did not finish within {wait_secs} s");
+    }
+    for p in &report.populations {
+        if let Some(e) = &p.last_error {
+            println!("  {} last transient hub error: {e}", p.name);
+        }
     }
     Ok(())
 }

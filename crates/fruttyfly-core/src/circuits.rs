@@ -150,6 +150,22 @@ impl Groups {
     pub fn motor_range(&self) -> Range<usize> {
         self.motor..self.motor + MOTOR
     }
+
+    /// `(name, range)` of every population in connectome row order.
+    ///
+    /// The ranges tile `0..TOTAL`: a mesh forward can slice the propagation
+    /// matrix by population without gaps or overlaps.
+    pub fn population_ranges(&self) -> [(&'static str, Range<usize>); 7] {
+        [
+            ("sensory", self.sensory..self.sensory + SENSORY),
+            ("kenyon", self.kenyon_range()),
+            ("mbon", self.mbon_range()),
+            ("dan", self.dan..self.dan + DAN),
+            ("apl", self.apl..self.apl + APL),
+            ("heading", self.heading..self.heading + HEADING),
+            ("motor", self.motor_range()),
+        ]
+    }
 }
 
 /// What one brain step produced, in a shape the organism and the lab can use.
@@ -441,6 +457,21 @@ impl FlyBrain {
     /// Membrane potentials of every neuron (lab diagnostics).
     pub fn potentials(&self) -> Vec<f32> {
         self.net.potentials()
+    }
+
+    /// Dense row-major `TOTAL x TOTAL` propagation matrix `W[post, pre]`,
+    /// summed from the connectome's weighted edges.
+    ///
+    /// This is the matrix the mesh forward shards by population: a peer
+    /// computes its rows of `W * spikes`, the hub verifies them, and the fly
+    /// assembles the full current vector locally.
+    pub fn propagate_matrix(&self) -> Vec<f32> {
+        let n = self.net.len();
+        let mut w = vec![0.0f32; n * n];
+        for e in self.net.edges() {
+            w[e.post * n + e.pre] += e.weight;
+        }
+        w
     }
 
     /// Snapshot of everything that influences the next step.
@@ -793,5 +824,39 @@ mod tests {
         assert_eq!(a.net.edge_count(), b.net.edge_count());
         let c = FlyBrain::new(43);
         assert_ne!(a.plastic, c.plastic);
+    }
+
+    #[test]
+    fn population_ranges_tile_the_connectome() {
+        let groups = Groups::layout();
+        let ranges = groups.population_ranges();
+        assert_eq!(ranges.len(), 7);
+        let mut at = 0;
+        for (_, range) in ranges {
+            assert_eq!(range.start, at, "gap or overlap before {range:?}");
+            at = range.end;
+        }
+        assert_eq!(at, TOTAL, "the populations must cover every neuron");
+    }
+
+    #[test]
+    fn dense_propagate_matrix_matches_the_sparse_graph() {
+        let mut brain = FlyBrain::new(3);
+        brain.stimulate_odor(&[1.0, 0.5]);
+        for _ in 0..60 {
+            brain.step();
+        }
+        let w = brain.propagate_matrix();
+        assert_eq!(w.len(), TOTAL * TOTAL);
+        let spikes: Vec<f32> = brain
+            .net
+            .last_spikes()
+            .iter()
+            .map(|s| if *s { 1.0 } else { 0.0 })
+            .collect();
+        let dense = crate::linalg::dense_matvec(&w, TOTAL, TOTAL, &spikes);
+        let graph = brain.net.propagate(&vec![0.0; TOTAL]);
+        let err = crate::linalg::max_abs_diff(&dense, &graph);
+        assert!(err < 1e-5, "dense vs graph max_err {err}");
     }
 }

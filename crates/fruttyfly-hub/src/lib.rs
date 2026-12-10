@@ -8,6 +8,7 @@
 //! Everything except [`UreqTransport`] is testable without a network.
 
 pub mod client;
+pub mod forward;
 pub mod ops;
 pub mod placement;
 pub mod probe;
@@ -16,6 +17,7 @@ pub mod transport;
 pub use client::{
     CapabilityRow, GroupResults, HubClient, MeshSummary, PeerRow, PollStats, ShardResult, SysLoad,
 };
+pub use forward::{distributed_forward, ForwardReport, PopulationSlab};
 pub use probe::{op_flops, probe_result};
 pub use transport::{HubTransport, UreqTransport};
 
