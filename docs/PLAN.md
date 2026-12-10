@@ -335,6 +335,17 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **194 passed / 0 failed**; clippy clean
 - board ticket FF-20 `t-1796909170536703600` closed `done`
 
+## WASM-PERF band (planned 2026-12-10)
+
+Research: [`WASM_PERF_RESEARCH.md`](WASM_PERF_RESEARCH.md) - measured state
+(Rust 1.100.1, wasm 200 217 B, wasm-opt 133 installed but hanging when spawned
+from the OpenCode shell), five levers with hypotheses, and what is not
+pursued (threads, memory64, relaxed SIMD).
+
+Children on the board: **WASM-PERF-1** wasm release profile ·
+**WASM-PERF-2** target features · **WASM-PERF-3** core hot path ·
+**WASM-PERF-4** wasm-opt pipeline (spawn hang first).
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.
