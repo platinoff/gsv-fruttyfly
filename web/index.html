@@ -80,6 +80,10 @@
       <h2>Learning curve (reward window)</h2>
       <canvas id="curve" width="440" height="90"></canvas>
     </div>
+    <div class="panel">
+      <h2>Spike raster - recent brain steps (SSE console below)</h2>
+      <canvas id="raster" width="440" height="140"></canvas>
+    </div>
   </section>
 
   <section class="stack">
@@ -94,7 +98,7 @@
     <div class="panel">
       <h2>GSV affordance policy</h2>
       <div id="policy"></div>
-      <div class="muted mono" style="font-size:11px">epsilon <span id="policy-eps">-</span> - sampled every 20 ticks</div>
+      <div class="muted mono" style="font-size:11px">click an arm to force + reinforce it - epsilon <span id="policy-eps">-</span> - sampled every 20 ticks</div>
     </div>
     <div class="panel">
       <h2>Wires to hub and devices</h2>

@@ -5,9 +5,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use fruttyfly_core::{Affordance, Organism, TickReport};
 use serde_json::{json, Value};
+use tokio::sync::broadcast;
 
 /// Console lines kept in memory.
 pub const CONSOLE_CAP: usize = 400;
+/// Console events buffered for SSE subscribers that fall behind.
+pub const EVENT_CAP: usize = 256;
 /// Hard cap on ticks per HTTP request (the UI stays responsive).
 pub const MAX_TICKS_PER_CALL: usize = 1_000;
 
@@ -21,7 +24,7 @@ pub struct ConsoleLine {
 }
 
 impl ConsoleLine {
-    fn to_json(&self) -> Value {
+    pub fn to_json(&self) -> Value {
         json!({ "seq": self.seq, "tick": self.tick, "level": self.level, "msg": self.msg })
     }
 }
@@ -34,7 +37,10 @@ pub struct LabState {
     pub last: Option<TickReport>,
     pub hub: String,
     pub seed: u64,
+    /// When set, every `/api/*` call must carry it (header or `?token=`).
+    pub token: Option<String>,
     seq: u64,
+    events: broadcast::Sender<ConsoleLine>,
 }
 
 /// Handle shared by the axum handlers.
@@ -43,13 +49,16 @@ pub type SharedLab = Arc<Mutex<LabState>>;
 impl LabState {
     /// Fresh fly for `seed`.
     pub fn new(seed: u64) -> Self {
+        let (events, _) = broadcast::channel(EVENT_CAP);
         let mut state = Self {
             organism: Organism::new(seed),
             console: VecDeque::with_capacity(CONSOLE_CAP),
             last: None,
             hub: fruttyfly_hub::DEFAULT_HUB.to_string(),
             seed,
+            token: None,
             seq: 0,
+            events,
         };
         state.log(
             "boot",
@@ -68,18 +77,25 @@ impl LabState {
         lab.lock().map_err(|_| "lab state poisoned".to_string())
     }
 
-    /// Append a console line (ring-buffered).
+    /// Append a console line (ring-buffered) and push it to SSE subscribers.
     pub fn log(&mut self, level: &'static str, msg: impl Into<String>) {
         self.seq += 1;
-        self.console.push_back(ConsoleLine {
+        let line = ConsoleLine {
             seq: self.seq,
             tick: self.organism.tick,
             level,
             msg: msg.into(),
-        });
+        };
+        let _ = self.events.send(line.clone());
+        self.console.push_back(line);
         while self.console.len() > CONSOLE_CAP {
             self.console.pop_front();
         }
+    }
+
+    /// New SSE subscriber for console events.
+    pub fn subscribe(&self) -> broadcast::Receiver<ConsoleLine> {
+        self.events.subscribe()
     }
 
     /// Advance `n` ticks, logging what the fly did and learned.
@@ -152,6 +168,65 @@ impl LabState {
             ),
         );
         json!({ "ok": true, "dopamine": dopamine })
+    }
+
+    /// Force the current affordance and optionally reinforce its arm.
+    pub fn set_affordance(&mut self, a: Affordance, reward: Option<f32>) -> Value {
+        self.organism.current_affordance = a;
+        if let Some(r) = reward {
+            self.organism.policy.reinforce(a, r);
+        }
+        self.log(
+            "afford",
+            format!(
+                "affordance {} selected{}",
+                a.as_str(),
+                reward
+                    .map(|r| format!(" (reward {r:+.2})"))
+                    .unwrap_or_default()
+            ),
+        );
+        json!({
+            "ok": true,
+            "affordance": a.as_str(),
+            "value": self.organism.policy.value(a),
+            "count": self.organism.policy.count(a),
+        })
+    }
+
+    /// Compact spike raster: per step, the indices of the neurons that spiked.
+    pub fn raster_json(&self, limit: usize) -> Value {
+        let brain = &self.organism.brain;
+        let raster = &brain.raster;
+        let keep = limit.clamp(1, raster.capacity());
+        let all: Vec<&[bool]> = raster.rows().collect();
+        let start = all.len().saturating_sub(keep);
+        let rows: Vec<Vec<usize>> = all[start..]
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .enumerate()
+                    .filter(|(_, s)| **s)
+                    .map(|(i, _)| i)
+                    .collect()
+            })
+            .collect();
+        let g = &brain.groups;
+        json!({
+            "ok": true,
+            "neurons": fruttyfly_core::circuits::TOTAL,
+            "steps": rows.len(),
+            "rows": rows,
+            "groups": [
+                { "name": "sensory", "start": g.sensory, "count": fruttyfly_core::circuits::SENSORY },
+                { "name": "kenyon", "start": g.kenyon, "count": fruttyfly_core::circuits::KENYON },
+                { "name": "mbon", "start": g.mbon, "count": fruttyfly_core::circuits::MBON },
+                { "name": "dan", "start": g.dan, "count": fruttyfly_core::circuits::DAN },
+                { "name": "apl", "start": g.apl, "count": fruttyfly_core::circuits::APL },
+                { "name": "heading", "start": g.heading, "count": fruttyfly_core::circuits::HEADING },
+                { "name": "motor", "start": g.motor, "count": fruttyfly_core::circuits::MOTOR },
+            ],
+        })
     }
 
     /// Restart with a seed.
@@ -312,5 +387,40 @@ mod tests {
         let v = lab.stimulus(0.5);
         assert!(v["dopamine"].as_f64().unwrap() > 0.0);
         assert_eq!(lab.organism.stats.meals, 0);
+    }
+
+    #[tokio::test]
+    async fn log_broadcasts_to_subscribers() {
+        let mut lab = LabState::new(3);
+        let mut rx = lab.subscribe();
+        lab.log("test", "hello sse");
+        let line = rx.recv().await.unwrap();
+        assert_eq!(line.msg, "hello sse");
+        assert_eq!(line.level, "test");
+    }
+
+    #[test]
+    fn raster_json_is_compact_and_bounded() {
+        let mut lab = LabState::new(5);
+        lab.tick(30);
+        let v = lab.raster_json(10);
+        assert_eq!(v["neurons"], fruttyfly_core::circuits::TOTAL);
+        assert!(v["steps"].as_u64().unwrap() <= 10);
+        assert_eq!(
+            v["rows"].as_array().unwrap().len(),
+            v["steps"].as_u64().unwrap() as usize
+        );
+        assert_eq!(v["groups"].as_array().unwrap().len(), 7);
+    }
+
+    #[test]
+    fn set_affordance_forces_and_reinforces() {
+        let mut lab = LabState::new(5);
+        let v = lab.set_affordance(Affordance::VisionFeed, Some(0.5));
+        assert_eq!(v["affordance"], "vision-feed");
+        assert_eq!(lab.organism.current_affordance, Affordance::VisionFeed);
+        assert_eq!(lab.organism.policy.count(Affordance::VisionFeed), 1);
+        let v2 = lab.set_affordance(Affordance::Checkpoint, None);
+        assert_eq!(v2["count"], 0);
     }
 }

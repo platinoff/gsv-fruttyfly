@@ -108,6 +108,24 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **150 passed / 0 failed**; clippy clean
 - board ticket FF-5 `t-1796862186225856800` closed `done`
 
+## FF-6 evidence (done 2026-12-09)
+
+- SSE console: `GET /api/lab/console/stream` streams every logged line as a
+  `console` event (broadcast ring in `LabState`); the page uses `EventSource`
+  and falls back to `?since=` polling while the stream is down
+- spike raster: `GET /api/lab/raster?limit=N` returns per-step active neuron
+  indices plus the 7 population ranges; the canvas draws them colour-coded
+- affordance controls: `POST /api/lab/affordance` forces the current
+  affordance and optionally reinforces the arm; clicking an arm in the page
+  does the same
+- optional LAN token: `lab --allow-lan` auto-generates a session token (or
+  `--token`), enforced by middleware on every `/api/*` route via
+  `x-fruttyfly-token` or `?token=`; the page itself stays open
+- live on :9781: page/health/state 200, SSE delivered tick + afford events,
+  raster rows drawn; token probe 401 / 200 / 200 on :9782
+- `cargo test --workspace`: **158 passed / 0 failed**; clippy clean
+- board ticket FF-6 `t-1796862186307051600` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

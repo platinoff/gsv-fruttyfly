@@ -4,12 +4,19 @@
 //! thin UI glue), and every failure is `{ ok: false, error }` rather than a
 //! panic: the lab is an observability tool first.
 
+use std::convert::Infallible;
+
 use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::StreamExt;
 
 use fruttyfly_hub::{HubClient, UreqTransport};
 
@@ -17,18 +24,64 @@ use crate::state::{LabState, SharedLab};
 
 /// Router over shared lab state.
 pub fn router(lab: SharedLab) -> Router {
-    Router::new()
-        .route("/", get(index))
-        .route("/app.js", get(app_js))
-        .route("/health", get(health))
+    // The API is gated by `require_token` when the lab runs with a token
+    // (LAN mode); the page itself stays open so the token can be entered.
+    let api = Router::new()
         .route("/api/lab/state", get(api_state))
         .route("/api/lab/console", get(api_console))
+        .route("/api/lab/console/stream", get(api_console_stream))
+        .route("/api/lab/raster", get(api_raster))
         .route("/api/lab/mesh", get(api_mesh))
         .route("/api/lab/tick", post(api_tick))
         .route("/api/lab/train", post(api_train))
         .route("/api/lab/stimulus", post(api_stimulus))
+        .route("/api/lab/affordance", post(api_affordance))
         .route("/api/lab/reset", post(api_reset))
+        .route_layer(middleware::from_fn_with_state(lab.clone(), require_token));
+    Router::new()
+        .route("/", get(index))
+        .route("/app.js", get(app_js))
+        .route("/health", get(health))
+        .merge(api)
         .with_state(lab)
+}
+
+/// Gate the API when the lab runs with a token (LAN mode).
+async fn require_token(
+    State(lab): State<SharedLab>,
+    req: axum::extract::Request,
+    next: Next,
+) -> Response {
+    let expected = match LabState::lock(&lab) {
+        Ok(l) => l.token.clone(),
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "ok": false, "error": e })),
+            )
+                .into_response()
+        }
+    };
+    if let Some(expected) = expected {
+        let header = req
+            .headers()
+            .get("x-fruttyfly-token")
+            .and_then(|v| v.to_str().ok());
+        let query_token = req
+            .uri()
+            .query()
+            .unwrap_or("")
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("token="));
+        if header != Some(expected.as_str()) && query_token != Some(expected.as_str()) {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({ "ok": false, "error": "missing or bad lab token" })),
+            )
+                .into_response();
+        }
+    }
+    next.run(req).await
 }
 
 async fn index() -> Html<&'static str> {
@@ -67,6 +120,37 @@ struct ConsoleQuery {
 async fn api_console(State(lab): State<SharedLab>, Query(q): Query<ConsoleQuery>) -> Json<Value> {
     match LabState::lock(&lab) {
         Ok(l) => Json(l.console_since(q.since.unwrap_or(0))),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
+/// Server-sent console: every logged line is pushed as a `console` event.
+async fn api_console_stream(
+    State(lab): State<SharedLab>,
+) -> Sse<impl tokio_stream::Stream<Item = Result<Event, Infallible>>> {
+    let rx = match LabState::lock(&lab) {
+        Ok(l) => l.subscribe(),
+        // Poisoned state: a closed stream is better than a panic.
+        Err(_) => tokio::sync::broadcast::channel(1).0.subscribe(),
+    };
+    let stream = BroadcastStream::new(rx).map(|msg| {
+        let data = match msg {
+            Ok(line) => line.to_json().to_string(),
+            Err(_) => json!({ "lagged": true }).to_string(),
+        };
+        Ok(Event::default().event("console").data(data))
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+#[derive(Debug, Deserialize)]
+struct RasterQuery {
+    limit: Option<usize>,
+}
+
+async fn api_raster(State(lab): State<SharedLab>, Query(q): Query<RasterQuery>) -> Json<Value> {
+    match LabState::lock(&lab) {
+        Ok(l) => Json(l.raster_json(q.limit.unwrap_or(120))),
         Err(e) => Json(json!({ "ok": false, "error": e })),
     }
 }
@@ -143,6 +227,28 @@ struct StimulusReq {
 async fn api_stimulus(State(lab): State<SharedLab>, Json(req): Json<StimulusReq>) -> Json<Value> {
     match LabState::lock(&lab) {
         Ok(mut l) => Json(l.stimulus(req.reward.unwrap_or(0.25))),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct AffordanceReq {
+    affordance: String,
+    reward: Option<f32>,
+}
+
+async fn api_affordance(
+    State(lab): State<SharedLab>,
+    Json(req): Json<AffordanceReq>,
+) -> Json<Value> {
+    let Some(a) = fruttyfly_core::Affordance::from_name(&req.affordance) else {
+        return Json(json!({
+            "ok": false,
+            "error": format!("unknown affordance `{}`", req.affordance),
+        }));
+    };
+    match LabState::lock(&lab) {
+        Ok(mut l) => Json(l.set_affordance(a, req.reward)),
         Err(e) => Json(json!({ "ok": false, "error": e })),
     }
 }
@@ -258,5 +364,124 @@ mod tests {
         let v = body_json(res).await;
         assert_eq!(v["ok"], false);
         assert!(v["error"].is_string());
+    }
+
+    #[tokio::test]
+    async fn token_gates_the_api_but_not_the_page() {
+        let lab = LabState::shared(1);
+        LabState::lock(&lab).unwrap().token = Some("deadbeef".into());
+        let app = router(lab);
+        let no = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/lab/state")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(no.status(), StatusCode::UNAUTHORIZED);
+        let query = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/lab/state?token=deadbeef")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(query.status(), StatusCode::OK);
+        let header = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/lab/state")
+                    .header("x-fruttyfly-token", "deadbeef")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(header.status(), StatusCode::OK);
+        let page = app
+            .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(page.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn console_stream_is_sse() {
+        let app = router(LabState::shared(1));
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/lab/console/stream")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let ct = res.headers().get("content-type").unwrap().to_str().unwrap();
+        assert!(ct.starts_with("text/event-stream"), "{ct}");
+    }
+
+    #[tokio::test]
+    async fn raster_endpoint_returns_rows() {
+        let lab = LabState::shared(2);
+        LabState::lock(&lab).unwrap().tick(20);
+        let app = router(lab);
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/lab/raster?limit=5")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["ok"], true);
+        assert!(v["steps"].as_u64().unwrap() <= 5);
+        assert_eq!(v["groups"].as_array().unwrap().len(), 7);
+    }
+
+    #[tokio::test]
+    async fn affordance_endpoint_selects_and_rejects_unknown() {
+        let lab = LabState::shared(2);
+        let app = router(lab.clone());
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/affordance")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"affordance":"checkpoint","reward":0.5}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["ok"], true);
+        assert_eq!(
+            LabState::lock(&lab).unwrap().organism.current_affordance,
+            fruttyfly_core::Affordance::Checkpoint
+        );
+        let bad = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/affordance")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"affordance":"nope"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(body_json(bad).await["ok"], false);
     }
 }

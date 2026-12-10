@@ -3,16 +3,22 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { last: null, consoleCursor: 0, trail: [] };
+const state = { last: null, consoleCursor: 0, trail: [], sseOpen: false };
+const TOKEN = new URLSearchParams(location.search).get("token");
+
+function withToken(url) {
+  if (!TOKEN) return url;
+  return url + (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(TOKEN);
+}
 
 async function getJson(url) {
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await fetch(withToken(url), { cache: "no-store" });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return res.json();
 }
 
 async function postJson(url, body) {
-  const res = await fetch(url, {
+  const res = await fetch(withToken(url), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body || {}),
@@ -104,6 +110,40 @@ function drawCurve(s) {
   g.fillText(`max ${max.toFixed(3)}`, 6, 12);
 }
 
+// --- spike raster --------------------------------------------------------
+
+const GROUP_COLORS = {
+  sensory: "#38bdf8", kenyon: "#6d5ae0", mbon: "#22c55e", dan: "#f59e0b",
+  apl: "#ef4444", heading: "#f472b6", motor: "#d8e2f0",
+};
+
+function drawRaster(r) {
+  const c = $("raster");
+  const g = c.getContext("2d");
+  const w = c.width, h = c.height;
+  g.clearRect(0, 0, w, h);
+  const groups = r.groups || [];
+  const neurons = Math.max(1, r.neurons || 105);
+  const rows = r.rows || [];
+  const xw = w / neurons;
+  for (const grp of groups) {
+    const x0 = grp.start * xw;
+    g.fillStyle = "rgba(255,255,255,0.03)";
+    g.fillRect(x0, 0, grp.count * xw, h);
+    g.fillStyle = GROUP_COLORS[grp.name] || "#7b86a3";
+    g.fillRect(x0, 0, Math.max(1, grp.count * xw), 2);
+  }
+  const yh = h / Math.max(1, rows.length);
+  rows.forEach((active, row) => {
+    const y = row * yh;
+    for (const i of active) {
+      const grp = groups.find((q) => i >= q.start && i < q.start + q.count);
+      g.fillStyle = (grp && GROUP_COLORS[grp.name]) || "#d8e2f0";
+      g.fillRect(i * xw, y, Math.max(1, xw), Math.max(1, yh));
+    }
+  });
+}
+
 // --- panels --------------------------------------------------------------
 
 function renderState(s) {
@@ -128,6 +168,12 @@ function renderState(s) {
     const pct = Math.max(0, Math.min(1, arm.prob)) * 100;
     row.innerHTML =
       `<div class="bar"><i style="width:${pct}%"></i><span>${arm.affordance} - v ${fmt(arm.value)} - n ${arm.count} - p ${fmt(arm.prob)}</span></div>`;
+    row.style.cursor = "pointer";
+    row.title = `force ${arm.affordance} and reinforce +0.5`;
+    row.onclick = async () => {
+      await postJson("/api/lab/affordance", { affordance: arm.affordance, reward: 0.5 });
+      await refreshState();
+    };
     policy.appendChild(row);
   }
   $("policy-eps").textContent = fmt(s.policy.epsilon, 3);
@@ -144,20 +190,43 @@ async function refreshState() {
   }
 }
 
+function appendConsole(line) {
+  if (!line || typeof line.seq !== "number" || line.seq <= state.consoleCursor) return;
+  state.consoleCursor = line.seq;
+  const box = $("console");
+  const div = document.createElement("div");
+  div.className = `lv-${line.level}`;
+  div.textContent = `[${line.tick}] ${line.msg}`;
+  box.appendChild(div);
+  while (box.childNodes.length > 300) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+// SSE is the live path; the poll below is the fallback while the stream is down.
+function connectConsoleStream() {
+  if (!window.EventSource) return;
+  const es = new EventSource(withToken("/api/lab/console/stream"));
+  es.addEventListener("console", (ev) => {
+    try { appendConsole(JSON.parse(ev.data)); } catch (e) { console.error(e); }
+  });
+  es.onopen = () => { state.sseOpen = true; };
+  es.onerror = () => { state.sseOpen = false; };
+}
+
 async function refreshConsole() {
+  if (state.sseOpen) return;
   try {
     const v = await getJson(`/api/lab/console?since=${state.consoleCursor}`);
     if (!v.ok) return;
-    state.consoleCursor = v.next;
-    const box = $("console");
-    for (const line of v.lines) {
-      const div = document.createElement("div");
-      div.className = `lv-${line.level}`;
-      div.textContent = `[${line.tick}] ${line.msg}`;
-      box.appendChild(div);
-    }
-    while (box.childNodes.length > 300) box.removeChild(box.firstChild);
-    box.scrollTop = box.scrollHeight;
+    for (const line of v.lines) appendConsole(line);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+async function refreshRaster() {
+  try {
+    drawRaster(await getJson("/api/lab/raster?limit=120"));
   } catch (e) {
     console.error(e);
   }
@@ -218,6 +287,9 @@ $("btn-reset").onclick = async () => {
 refreshState();
 refreshConsole();
 refreshMesh();
+refreshRaster();
+connectConsoleStream();
 setInterval(refreshState, 1000);
 setInterval(refreshConsole, 1000);
 setInterval(refreshMesh, 5000);
+setInterval(refreshRaster, 1000);

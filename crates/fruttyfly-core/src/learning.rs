@@ -208,6 +208,11 @@ impl Affordance {
     pub fn from_index(i: usize) -> Option<Self> {
         Self::ALL.get(i).copied()
     }
+
+    /// From the short machine name (`mesh-compute`, `vision-feed`, ...).
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.as_str() == name)
+    }
 }
 
 /// Epsilon-greedy value policy over [`Affordance`]s.
@@ -395,6 +400,15 @@ mod tests {
         let mut w = vec![0.5f32; 3];
         rule.observe(&[true, true], &[true, true]);
         assert_eq!(rule.apply(1.0, &mut w), 0);
+    }
+
+    #[test]
+    fn affordance_names_roundtrip() {
+        for a in Affordance::ALL {
+            assert_eq!(Affordance::from_name(a.as_str()), Some(a));
+            assert_eq!(Affordance::from_index(a.index()), Some(a));
+        }
+        assert_eq!(Affordance::from_name("nope"), None);
     }
 
     #[test]

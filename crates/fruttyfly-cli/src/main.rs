@@ -86,6 +86,9 @@ enum Command {
         /// Bind all interfaces instead of loopback.
         #[arg(long)]
         allow_lan: bool,
+        /// API token (auto-generated when --allow-lan is set without one).
+        #[arg(long)]
+        token: Option<String>,
     },
     /// Print the circuit layout.
     Connectome {
@@ -170,7 +173,11 @@ async fn run(cli: Cli) -> Result<(), String> {
             wait_secs,
             json,
         } => mesh_compute(&cli.hub, cli.seed, shards, warmup_ticks, wait_secs, json),
-        Command::Lab { port, allow_lan } => lab(cli.seed, &cli.hub, port, allow_lan).await,
+        Command::Lab {
+            port,
+            allow_lan,
+            token,
+        } => lab(cli.seed, &cli.hub, port, allow_lan, token).await,
         Command::Connectome { json } => connectome(cli.seed, json),
         Command::Fly { json } => snapshot(cli.seed, json),
         Command::Bench { ticks, json } => bench(cli.seed, ticks, json),
@@ -350,10 +357,24 @@ fn mesh(hub: &str, json: bool, join: bool, polls: u32, interval_secs: u64) -> Re
     Ok(())
 }
 
-async fn lab(seed: u64, hub: &str, port: u16, allow_lan: bool) -> Result<(), String> {
+async fn lab(
+    seed: u64,
+    hub: &str,
+    port: u16,
+    allow_lan: bool,
+    token: Option<String>,
+) -> Result<(), String> {
     let lab = fruttyfly_lab::LabState::shared(seed);
+    // LAN mode without an explicit token gets a per-session one: the API is
+    // never wide open on a non-loopback bind.
+    let token = match token {
+        Some(t) => Some(t),
+        None if allow_lan => Some(generate_token()),
+        None => None,
+    };
     if let Ok(mut l) = fruttyfly_lab::LabState::lock(&lab) {
         l.hub = hub.to_string();
+        l.token = token.clone();
     }
     let ip = if allow_lan {
         std::net::Ipv4Addr::UNSPECIFIED
@@ -362,9 +383,21 @@ async fn lab(seed: u64, hub: &str, port: u16, allow_lan: bool) -> Result<(), Str
     };
     let addr = std::net::SocketAddr::from((ip, port));
     println!("fruttyfly lab on http://{addr}/ (hub {hub})");
+    if let Some(t) = &token {
+        println!("api token {t} - open http://{addr}/?token={t}");
+    }
     fruttyfly_lab::serve(lab, addr)
         .await
         .map_err(|e| format!("serve {addr}: {e}"))
+}
+
+/// Session token for the LAN lab: time + pid, printed at startup.
+fn generate_token() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    format!("{:016x}{:08x}", nanos, std::process::id())
 }
 
 fn connectome(seed: u64, json: bool) -> Result<(), String> {
@@ -821,7 +854,18 @@ mod tests {
             cli.command,
             Command::Lab {
                 port: 9781,
-                allow_lan: false
+                allow_lan: false,
+                token: None
+            }
+        ));
+        let lan = Cli::try_parse_from(["fruttyfly", "lab", "--allow-lan", "--token", "deadbeef"])
+            .unwrap();
+        assert!(matches!(
+            lan.command,
+            Command::Lab {
+                port: 9781,
+                allow_lan: true,
+                token: Some(_)
             }
         ));
     }

@@ -113,19 +113,24 @@ never blocks on the hub.
 ## 4. Lab layer (`fruttyfly-lab`)
 
 ```
-state.rs   LabState { organism, console ring, last report, hub, seed }
+state.rs   LabState { organism, console ring, last report, hub, seed, token }
            SharedLab = Arc<Mutex<LabState>>
-           tick(n) / train(t) / stimulus(r) / reset(seed) / snapshot()
-           console_since(seq)
+           tick(n) / train(t) / stimulus(r) / set_affordance(a, r) / reset(seed)
+           console_since(seq) / subscribe() (broadcast for SSE)
+           raster_json(limit) / snapshot()
 api.rs     router(lab) -> axum::Router
            GET  /, /app.js, /health
-           GET  /api/lab/{state,console,mesh}
-           POST /api/lab/{tick,train,stimulus,reset}
+           GET  /api/lab/{state,console,console/stream,mesh,raster}
+           POST /api/lab/{tick,train,stimulus,affordance,reset}
 lib.rs     serve(lab, SocketAddr)
 ```
 
 All handlers answer JSON with `{ok: true|false, ...}`; a poisoned mutex is a
 message, never a panic. `MAX_TICKS_PER_CALL = 1000` bounds one request.
+`/api/lab/console/stream` is server-sent events (one `console` event per logged
+line). When `token` is set (`lab --allow-lan` auto-generates one), every
+`/api/*` route requires it as `x-fruttyfly-token` or `?token=`; the page stays
+open so the token can be entered.
 
 ## 5. CLI (`fruttyfly-cli`)
 
@@ -134,7 +139,7 @@ fruttyfly [--hub URL] [--seed N] <command>
   run        [--ticks N] [--verbose] [--train] [--json]
   train      [--episodes N] [--ticks N]
   mesh       [--json] [--join] [--polls N] [--interval-secs S]  # live hub probe
-  lab        [--port 9781] [--allow-lan]
+  lab        [--port 9781] [--allow-lan] [--token T]
   connectome [--json]
   fly        [--json]                 # 20-tick warm-up snapshot
   bench      [--ticks N] [--json]     # measured us/tick, ticks/s
@@ -193,9 +198,9 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 
 | Suite | Count | Covers |
 |---|---|---|
-| `fruttyfly-core` | 102 | RNG, LIF, connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule (Hebbian/STDP, compartments), bandit, body, world, organism determinism, exact checkpoints, learning + foraging benchmarks, dense matvec |
+| `fruttyfly-core` | 103 | RNG, LIF, connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule (Hebbian/STDP, compartments), bandit, body, world, organism determinism, exact checkpoints, learning + foraging benchmarks, dense matvec |
 | `fruttyfly-hub` | 24 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, poll loop, group result assembly, error propagation |
-| `fruttyfly-lab` | 11 | state ring, tick cap, snapshot shape, reset, stimulus, router endpoints |
+| `fruttyfly-lab` | 18 | state ring, tick cap, snapshot shape, reset, stimulus, affordance control, raster, SSE broadcast, token gate, router endpoints |
 | `fruttyfly-wasm` | 4 | ABI before/after init, state buffer |
 | `fruttyfly-cli` | 9 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench, mesh join/polls, mesh-compute |
-| **total** | **150** | |
+| **total** | **158** | |
