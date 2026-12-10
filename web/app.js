@@ -342,6 +342,12 @@ $("btn-reset").onclick = async () => {
   await refreshConsole();
 };
 $("btn-wasm50").onclick = () => renderWasm(wasmStep(50), state.last);
+$("btn-wasm-train").onclick = () => {
+  if (!wasm.exports) return;
+  const reward = wasm.exports.ff_train(100);
+  renderWasm(wasmStep(0), state.last);
+  say(`wasm train 100 -> reward ${fmt(reward, 3)}`);
+};
 $("btn-wasm-sync").onclick = async () => {
   const s = state.last || (await getJson("/api/lab/state"));
   wasmInit(s.seed);

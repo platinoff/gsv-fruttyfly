@@ -322,6 +322,19 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **192 passed / 0 failed**; clippy clean
 - board ticket FF-19 `t-1796908678354799500` closed `done`
 
+## FF-20 evidence (done 2026-12-10)
+
+- wasm ABI: `ff_train(ticks) -> reward` (the same `train_episode` as the
+  server, capped at 10 000), alongside ff_init / ff_step / ff_state_json /
+  ff_state_len
+- tests: train before init is -1; after init the episode runs and the state
+  tick equals the trained ticks
+- page: "Wasm train 100" button; live: wasm tick 0 -> 100, reward 0.000 (no
+  meal in that episode - reported honestly), 0 console errors
+- `cargo xtask wasm`: 200 217 B
+- `cargo test --workspace`: **194 passed / 0 failed**; clippy clean
+- board ticket FF-20 `t-1796909170536703600` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

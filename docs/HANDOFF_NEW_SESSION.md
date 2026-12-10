@@ -10,7 +10,7 @@
 | Тікети | FF-0…FF-8 · FF-11…FF-17 **done** · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **192 тести** ✓ · `cargo xtask wasm` ✓ · bench ~84 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto/slider/load/terminal/coding/checkpoint live · CLI checkpoint/watch/worker smoke |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **194 тести** ✓ · `cargo xtask wasm` ✓ · bench ~84 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto/slider/load/terminal/coding/checkpoint live · CLI checkpoint/watch/worker smoke |
 | Ratio | Rust 95.4% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
 | Стан | усі FF-тікети FF-0…FF-8, FF-11…FF-17 закрито; лишились owner-gated FF-9/FF-10 |

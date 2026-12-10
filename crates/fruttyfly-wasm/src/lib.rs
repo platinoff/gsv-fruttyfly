@@ -49,6 +49,19 @@ pub extern "C" fn ff_step(steps: u32) -> f32 {
     })
 }
 
+/// Train one episode of `ticks`; returns the episode reward, or `-1` before init.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn ff_train(ticks: u32) -> f32 {
+    FLY.with(|f| {
+        let mut slot = f.borrow_mut();
+        let Some(org) = slot.as_mut() else {
+            return -1.0;
+        };
+        org.train_episode(ticks.min(10_000) as u64).reward
+    })
+}
+
 fn state_json_string() -> String {
     FLY.with(|f| {
         let slot = f.borrow();
@@ -112,6 +125,20 @@ mod tests {
         let _ = ff_step(50);
         let v: serde_json::Value = serde_json::from_str(&state_json_string()).unwrap();
         assert_eq!(v["ok"], true);
+        assert_eq!(v["tick"], 50);
+    }
+
+    #[test]
+    fn train_before_init_is_minus_one() {
+        assert_eq!(ff_train(10), -1.0);
+    }
+
+    #[test]
+    fn train_runs_an_episode() {
+        ff_init(11);
+        let reward = ff_train(50);
+        assert!(reward >= 0.0, "reward={reward}");
+        let v: serde_json::Value = serde_json::from_str(&state_json_string()).unwrap();
         assert_eq!(v["tick"], 50);
     }
 
