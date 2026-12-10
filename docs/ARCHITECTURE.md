@@ -139,6 +139,8 @@ fruttyfly [--hub URL] [--seed N] <command>
   fly        [--json]                 # 20-tick warm-up snapshot
   bench      [--ticks N] [--json]     # measured us/tick, ticks/s
   learn-bench [--seeds N] [--ticks N] [--json]  # learning vs frozen control
+  foraging-bench [--seeds N] [--episodes N] [--ticks N] [--json]
+                                      # learn vs frozen vs random walk
 ```
 
 ## 6. WASM ABI (`fruttyfly-wasm`)
@@ -189,9 +191,9 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 
 | Suite | Count | Covers |
 |---|---|---|
-| `fruttyfly-core` | 95 | RNG, LIF, connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule (Hebbian/STDP, compartments), bandit, body, world, organism determinism, exact checkpoints, learning benchmark |
+| `fruttyfly-core` | 99 | RNG, LIF, connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule (Hebbian/STDP, compartments), bandit, body, world, organism determinism, exact checkpoints, learning + foraging benchmarks |
 | `fruttyfly-hub` | 19 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, error propagation |
 | `fruttyfly-lab` | 11 | state ring, tick cap, snapshot shape, reset, stimulus, router endpoints |
 | `fruttyfly-wasm` | 4 | ABI before/after init, state buffer |
-| `fruttyfly-cli` | 6 | clap definition, defaults, global flags, bench, learn-bench |
-| **total** | **135** | |
+| `fruttyfly-cli` | 7 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench |
+| **total** | **140** | |

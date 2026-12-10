@@ -68,6 +68,19 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **135 passed / 0 failed**; clippy clean
 - board ticket FF-2 `t-1796862185985343600` closed `done`
 
+## FF-3 evidence (done 2026-12-09)
+
+- three-arm foraging benchmark (`foraging-bench`): learning fly, frozen
+  control, brainless random walk; 10 fresh worlds per seed at 1/3/6 food with
+  a per-episode reward curve
+- honest verdict: **learning never leads** - "baseline ahead" at 300 ticks
+  for every density, "no clear effect" at 1000 ticks for 3/6 patches
+- the learning and frozen arms are identical in every reported field:
+  plasticity moves the weights but not the behaviour at this scale
+- numbers and curves in `docs/RESEARCH.md` §7
+- `cargo test --workspace`: **140 passed / 0 failed**; clippy clean
+- board ticket FF-3 `t-1796862186065673700` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

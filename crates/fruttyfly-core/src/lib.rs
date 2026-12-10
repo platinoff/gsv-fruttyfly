@@ -24,7 +24,10 @@ pub mod rng;
 pub mod stats;
 pub mod world;
 
-pub use benchmark::{run_learning_benchmark, LearningBenchmark};
+pub use benchmark::{
+    run_foraging_benchmark, run_learning_benchmark, ForagingBenchmark, ForagingRow,
+    LearningBenchmark, FORAGING_EPISODES,
+};
 pub use body::{Body, MotorCommand};
 pub use circuits::{FlyBrain, Groups};
 pub use connectome::{Connectome, ConnectomeConfig, ConnectomeError, Edge, NeuronSpec};

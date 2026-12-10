@@ -87,6 +87,21 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Foraging benchmark: learning fly vs frozen fly vs random walk.
+    ForagingBench {
+        /// Seeds per food density.
+        #[arg(long, default_value_t = 5)]
+        seeds: u32,
+        /// Episodes (fresh worlds) per arm.
+        #[arg(long, default_value_t = fruttyfly_core::FORAGING_EPISODES)]
+        episodes: u32,
+        /// Ticks per episode.
+        #[arg(long, default_value_t = 300)]
+        ticks: u64,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
     /// Measure simulation cost (ticks/sec, us/tick).
     Bench {
         /// Ticks to time after a 100-tick warm-up.
@@ -125,6 +140,12 @@ async fn run(cli: Cli) -> Result<(), String> {
         Command::Fly { json } => snapshot(cli.seed, json),
         Command::Bench { ticks, json } => bench(cli.seed, ticks, json),
         Command::LearnBench { seeds, ticks, json } => learn_bench(seeds, ticks, json),
+        Command::ForagingBench {
+            seeds,
+            episodes,
+            ticks,
+            json,
+        } => foraging_bench(seeds, episodes, ticks, json),
     }
 }
 
@@ -347,6 +368,45 @@ fn learn_bench(seeds: u32, ticks: u64, json: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn foraging_bench(seeds: u32, episodes: u32, ticks: u64, json: bool) -> Result<(), String> {
+    let b = fruttyfly_core::run_foraging_benchmark(seeds, episodes, ticks);
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&b).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
+    println!(
+        "foraging: {} seeds x {} episodes x {} ticks per arm (reward = mean per run, meals = total)",
+        b.seeds, b.episodes, b.ticks
+    );
+    println!(
+        "{:>4}  {:>7}  {:>7}  {:>7}  {:>9}  {:>9}  {:>9}  verdict",
+        "food", "learn", "frozen", "random", "meals l", "meals f", "meals r"
+    );
+    for r in &b.rows {
+        println!(
+            "{:>4}  {:>7.3}  {:>7.3}  {:>7.3}  {:>9}  {:>9}  {:>9}  {}",
+            r.food,
+            r.trained_reward,
+            r.frozen_reward,
+            r.random_reward,
+            r.trained_meals,
+            r.frozen_meals,
+            r.random_meals,
+            r.verdict
+        );
+    }
+    for r in &b.rows {
+        println!(
+            "  food {} curve: learn {:?} frozen {:?} random {:?}",
+            r.food, r.trained_curve, r.frozen_curve, r.random_curve
+        );
+    }
+    Ok(())
+}
+
 fn bench(seed: u64, ticks: u64, json: bool) -> Result<(), String> {
     let ticks = ticks.max(1);
     let mut org = Organism::new(seed);
@@ -442,6 +502,39 @@ mod tests {
                 seeds: 5,
                 ticks: 3000,
                 json: false
+            }
+        ));
+    }
+
+    #[test]
+    fn foraging_bench_parses_defaults() {
+        let cli = Cli::try_parse_from(["fruttyfly", "foraging-bench"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::ForagingBench {
+                seeds: 5,
+                episodes: fruttyfly_core::FORAGING_EPISODES,
+                ticks: 300,
+                json: false
+            }
+        ));
+        let json = Cli::try_parse_from([
+            "fruttyfly",
+            "foraging-bench",
+            "--seeds",
+            "2",
+            "--episodes",
+            "3",
+            "--json",
+        ])
+        .unwrap();
+        assert!(matches!(
+            json.command,
+            Command::ForagingBench {
+                seeds: 2,
+                episodes: 3,
+                ticks: 300,
+                json: true
             }
         ));
     }

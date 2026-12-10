@@ -178,6 +178,53 @@ the weights (drift 0.0032 vs 0), but does not yet improve foraging within
 3000 ticks. Reported as-is; FF-3 owns the longer/varied benchmark and a
 learning-rate sweep. No claim beyond these numbers.
 
+### Foraging benchmark (FF-3, 2026-12-09)
+
+`cargo run -p fruttyfly-cli -- foraging-bench --seeds 5 --episodes 10 --ticks 300`
+(and the same with `--ticks 1000`): three arms on identical worlds - the
+learning fly, the same fly with plasticity frozen, and a brainless random walk
+(70% forward, uniform turn). Each arm runs 10 fresh worlds per seed at 1, 3
+and 6 food patches; reward is the mean per run over 5 seeds.
+
+| Food | Learn 300 | Frozen 300 | Random 300 | Learn 1000 | Frozen 1000 | Random 1000 |
+|---|---|---|---|---|---|---|
+| 1 | 0.000 | 0.000 | 0.400 | 0.400 | 0.400 | 0.600 |
+| 3 | 1.200 | 1.200 | 2.200 | 2.400 | 2.400 | 2.200 |
+| 6 | 1.600 | 1.600 | 3.950 | 4.600 | 4.600 | 4.000 |
+
+Verdicts (5% band): at 300 ticks - **baseline ahead** at every density; at
+1000 ticks - **baseline ahead** at 1 patch, **no clear effect** at 3 and 6.
+Learning never leads.
+
+Reward curve, 300 ticks, episodes 1..10 (frozen is identical to learn in
+every entry, so it is not repeated):
+
+| Food | Arm | Curve |
+|---|---|---|
+| 1 | learn | 0 0 0 0 0 0 0 0 0 0 |
+| 1 | random | 0 0 0 .2 .2 0 0 0 0 0 |
+| 3 | learn | .4 0 0 0 0 .2 .2 0 .2 .2 |
+| 3 | random | .4 0 0 .2 .4 .2 .4 0 .4 .2 |
+| 6 | learn | .4 0 0 0 .2 .2 .2 0 .4 .2 |
+| 6 | random | .4 .15 .2 .4 .8 .4 .4 0 .6 .6 |
+
+Two facts are reported as-is:
+
+1. **Learning does not beat a random walk** in this world. At the short
+   horizon the random walk earns 2-3x more; at the long horizon the fly
+   catches up but never leads.
+2. **The learning and frozen arms are identical in every reported field**
+   (reward, meals, per-episode curve) across all densities and both horizons.
+   Plasticity moves the weights (`learn-bench` drift 0.0032 vs 0) but changes
+   no measurable behaviour in 15 000 simulated ticks.
+
+Honest reading: within this model the fly explores more slowly than a random
+walk (slow heading drift, ends up pinned at the arena wall), Kenyon cells
+burst mainly near food, and whatever the mushroom body changes does not
+survive the MBON -> motor bottleneck. This is a statement about the model,
+not about real flies. Follow-ups: FF-11 (homeostatic excitability) and the
+motor-influence ticket opened from this report.
+
 ## 8. Postmortem: how others fix these failure classes (2026-12-09)
 
 Three failure classes surfaced while building FF-0..FF-2. Each entry records
@@ -242,7 +289,10 @@ it does.
    CC BY-NC 4.0 for some products / CC BY 4.0 for the Zenodo connectivity -
    an owner licensing decision (FF-9), not a code decision.
 2. Does the three-factor rule with RPE actually improve foraging over a
-   random walk in this world? Needs a controlled benchmark (FF-3).
+   random walk in this world? **Answered in FF-3: no** - learning never led
+   and the learning/frozen arms were identical. The open part is now *why*
+   (MBON -> motor influence, learning rate, sparse KC activity), tracked by
+   FF-11 and the motor-influence ticket.
 3. Can KC→MBON offload via `weights_matvec` beat local CPU for our sizes?
    The mesh has per-task overhead; likely no below ~1M weights (FF-5 measures
    it honestly).

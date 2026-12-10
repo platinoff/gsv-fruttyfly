@@ -8,7 +8,7 @@
 2. Прочитай локальне: `AGENTS.md`, `docs/HANDOFF_NEW_SESSION.md`, `docs/PLAN.md`.
 3. S0: диск, `git fetch`, `git status -sb`, `git log -1 --oneline` у цьому репо.
 4. Борд: `gsv_tickets` з `product=gsv-fruttyfly` → візьми наступний відкритий
-   бенд (FF-1 після FF-0), claim, зроби, закрий з evidence.
+   бенд (FF-4 після FF-3), claim, зроби, закрий з evidence.
 
 ## Середовище
 
