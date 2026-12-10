@@ -1,0 +1,10 @@
+# Ecosystem toolchain policy (owner 2026-11-04): latest stable rust, GNU triple
+# on this MSYS2 box, exactly like the GSV host pin. `channel = "stable"` would
+# resolve to the MSVC host build here and fail without Visual Studio linker;
+# hosted CI overrides with RUSTUP_TOOLCHAIN: stable (CI-only exception).
+# wasm32-unknown-unknown is declared because the web lab ships a wasm brain
+# build (`cargo xtask wasm`).
+[toolchain]
+channel = "stable-x86_64-pc-windows-gnu"
+targets = ["x86_64-pc-windows-gnu", "wasm32-unknown-unknown"]
+components = ["rustfmt", "clippy"]

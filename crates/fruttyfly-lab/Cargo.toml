@@ -1,0 +1,19 @@
+[package]
+name = "fruttyfly-lab"
+description = "Web lab and console for watching one digital fly learn and use GSV affordances."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+fruttyfly-core = { workspace = true }
+fruttyfly-hub = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

@@ -1,0 +1,513 @@
+//! The fly brain as a sparse spiking circuit.
+//!
+//! Populations follow the insect brain motifs we can actually justify at this
+//! scale (see `docs/RESEARCH.md`):
+//!
+//! - **sensory receptors** (antennae) receive odour drive;
+//! - **Kenyon cells** of the mushroom body get a sparse `k`-winners-take-all
+//!   code (biology: ~5-10% active per odour; here `8/64`);
+//! - **MBONs** read the Kenyon cells through plastic synapses, and **DAN**
+//!   neurons carry the dopamine signal that gates that plasticity;
+//! - a **heading ring** (central-complex-like) is a ring attractor driven by
+//!   the body heading;
+//! - **motor neurons** turn heading and MBON valence into a motor command.
+//!
+//! This is a model organism, not a simulation of the real 139k-neuron
+//! connectome. `docs/CONCEPT.md` states the boundary explicitly.
+
+use std::f32::consts::TAU;
+use std::ops::Range;
+
+use crate::body::MotorCommand;
+use crate::connectome::{Connectome, Edge, NeuronSpec};
+use crate::rng::Rng;
+
+/// Odour receptor neurons.
+pub const SENSORY: usize = 16;
+/// Mushroom-body Kenyon cells.
+pub const KENYON: usize = 64;
+/// Mushroom-body output neurons.
+pub const MBON: usize = 8;
+/// Dopaminergic neurons.
+pub const DAN: usize = 4;
+/// Inhibitory giant neuron (lateral inhibition of Kenyon cells).
+pub const APL: usize = 1;
+/// Compass ring cells.
+pub const HEADING: usize = 8;
+/// Motor neurons.
+pub const MOTOR: usize = 4;
+/// Kenyon cells kept active per step by the `k`-WTA.
+pub const KC_SPARSE: usize = 8;
+/// Total neuron count.
+pub const TOTAL: usize = SENSORY + KENYON + MBON + DAN + APL + HEADING + MOTOR;
+
+/// Start offset of every population inside the connectome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Groups {
+    pub sensory: usize,
+    pub kenyon: usize,
+    pub mbon: usize,
+    pub dan: usize,
+    pub apl: usize,
+    pub heading: usize,
+    pub motor: usize,
+}
+
+impl Groups {
+    const fn layout() -> Self {
+        let sensory = 0;
+        let kenyon = sensory + SENSORY;
+        let mbon = kenyon + KENYON;
+        let dan = mbon + MBON;
+        let apl = dan + DAN;
+        let heading = apl + APL;
+        let motor = heading + HEADING;
+        Self {
+            sensory,
+            kenyon,
+            mbon,
+            dan,
+            apl,
+            heading,
+            motor,
+        }
+    }
+
+    /// Range of the Kenyon cells.
+    pub fn kenyon_range(&self) -> Range<usize> {
+        self.kenyon..self.kenyon + KENYON
+    }
+
+    /// Range of the MBONs.
+    pub fn mbon_range(&self) -> Range<usize> {
+        self.mbon..self.mbon + MBON
+    }
+
+    /// Range of the motor neurons.
+    pub fn motor_range(&self) -> Range<usize> {
+        self.motor..self.motor + MOTOR
+    }
+}
+
+/// What one brain step produced, in a shape the organism and the lab can use.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrainTick {
+    /// Total spikes across all neurons.
+    pub spikes: usize,
+    /// Active Kenyon cells.
+    pub kc_active: usize,
+    /// MBON membrane potentials (valence readout).
+    pub mbon: Vec<f32>,
+    /// MBON spikes in this step.
+    pub mbon_active: usize,
+    /// Dopamine level applied this step.
+    pub dopamine: f32,
+    /// Motor command for the body.
+    pub motor: MotorCommand,
+}
+
+/// Spiking brain with plastic mushroom-body synapses.
+#[derive(Debug, Clone)]
+pub struct FlyBrain {
+    /// Underlying spiking graph.
+    pub net: Connectome,
+    /// Population layout.
+    pub groups: Groups,
+    /// Plastic `(kc, mbon)` pairs, ordered as `mbon * KENYON + kc`.
+    pub plastic: Vec<(usize, usize)>,
+    /// Plastic weights aligned with [`FlyBrain::plastic`].
+    pub kc_mbon: Vec<f32>,
+    /// Dopamine level set by the last reward.
+    pub dopamine: f32,
+    /// Kenyon spikes of the last step.
+    pub kc_spikes: Vec<bool>,
+    /// MBON spikes of the last step.
+    pub mbon_spikes: Vec<bool>,
+    /// Sparse olfactory receptive field of every Kenyon cell: `(receptor, w)`.
+    kc_rf: Vec<Vec<(usize, f32)>>,
+    odor_drive: Vec<f32>,
+    heading_drive: f32,
+}
+
+impl FlyBrain {
+    /// Build the canonical fly circuit for `seed`.
+    pub fn new(seed: u64) -> Self {
+        let groups = Groups::layout();
+        let mut rng = Rng::new(seed ^ 0xF1F1_0001);
+        let mut neurons = Vec::with_capacity(TOTAL);
+        for i in 0..SENSORY {
+            neurons.push(NeuronSpec::new(format!("re.{i}"), "sensory-receptor"));
+        }
+        for i in 0..KENYON {
+            neurons.push(NeuronSpec::new(format!("kc.{i}"), "kenyon"));
+        }
+        for i in 0..MBON {
+            // MBONs are the mushroom-body output stage: more excitable and
+            // leakier-slow than Kenyon cells, which is what lets a sparse KC
+            // burst register as valence instead of dying below threshold.
+            let mut spec = NeuronSpec::new(format!("mbon.{i}"), "mbon");
+            spec.params.v_threshold = 0.6;
+            spec.params.tau_m_ms = 30.0;
+            neurons.push(spec);
+        }
+        for i in 0..DAN {
+            neurons.push(NeuronSpec::new(format!("dan.{i}"), "dopaminergic"));
+        }
+        neurons.push(NeuronSpec::new("apl", "inhibitory-giant"));
+        for i in 0..HEADING {
+            neurons.push(NeuronSpec::new(format!("h.{i}"), "compass"));
+        }
+        for i in 0..MOTOR {
+            neurons.push(NeuronSpec::new(format!("mn.{i}"), "motor"));
+        }
+
+        let mut edges = Vec::new();
+        let mut plastic = Vec::new();
+
+        // Antennae -> Kenyon cells. The antennal-lobe projection is modelled
+        // as a direct sparse drive (see `step`): 4 receptors per KC at weight
+        // 1.2, which is what makes the k-WTA code actually activate.
+        let mut kc_rf = Vec::with_capacity(KENYON);
+        for _ in 0..KENYON {
+            let mut rf = Vec::with_capacity(4);
+            for _ in 0..4 {
+                rf.push((rng.range_usize(SENSORY), 1.2));
+            }
+            kc_rf.push(rf);
+        }
+        // Receptor neurons feed the dopaminergic neurons (odour context).
+        for j in 0..DAN {
+            for _ in 0..4 {
+                let re = rng.range_usize(SENSORY);
+                edges.push(Edge {
+                    pre: groups.sensory + re,
+                    post: groups.dan + j,
+                    weight: 0.4,
+                });
+            }
+        }
+        // Kenyon cells -> MBONs: sparse readout, plastic.
+        for mbon in 0..MBON {
+            for _ in 0..8 {
+                let kc = rng.range_usize(KENYON);
+                if plastic.contains(&(kc, mbon)) {
+                    continue;
+                }
+                plastic.push((kc, mbon));
+                edges.push(Edge {
+                    pre: groups.kenyon + kc,
+                    post: groups.mbon + mbon,
+                    weight: 2.0,
+                });
+            }
+        }
+        plastic.sort_by_key(|&(kc, mbon)| (mbon, kc));
+        // Kenyon -> APL -> Kenyon: global lateral inhibition.
+        for kc in 0..KENYON {
+            edges.push(Edge {
+                pre: groups.kenyon + kc,
+                post: groups.apl,
+                weight: 0.2,
+            });
+            edges.push(Edge {
+                pre: groups.apl,
+                post: groups.kenyon + kc,
+                weight: -0.4,
+            });
+        }
+        // Heading ring attractor: excite neighbours, inhibit the opposite side.
+        for i in 0..HEADING {
+            edges.push(Edge {
+                pre: groups.heading + i,
+                post: groups.heading + (i + 1) % HEADING,
+                weight: 0.6,
+            });
+            edges.push(Edge {
+                pre: groups.heading + i,
+                post: groups.heading + (i + HEADING - 1) % HEADING,
+                weight: 0.6,
+            });
+            edges.push(Edge {
+                pre: groups.heading + i,
+                post: groups.heading + (i + HEADING / 2) % HEADING,
+                weight: -0.4,
+            });
+        }
+        // Compass and valence steer the motor neurons.
+        for i in 0..HEADING {
+            edges.push(Edge {
+                pre: groups.heading + i,
+                post: groups.motor + i % MOTOR,
+                weight: 0.3,
+            });
+        }
+        for j in 0..MBON {
+            edges.push(Edge {
+                pre: groups.mbon + j,
+                post: groups.motor + j % MOTOR,
+                weight: 0.35,
+            });
+        }
+
+        let net = Connectome::new(neurons, edges, 1.0).expect("fly circuit is a valid connectome");
+        let kc_mbon = vec![2.0f32; plastic.len()];
+        let mut brain = Self {
+            net,
+            groups,
+            plastic,
+            kc_mbon,
+            dopamine: 0.0,
+            kc_spikes: vec![false; KENYON],
+            mbon_spikes: vec![false; MBON],
+            kc_rf,
+            odor_drive: Vec::new(),
+            heading_drive: 0.0,
+        };
+        brain.sync_plastic();
+        brain
+    }
+
+    /// Copy plastic weights into the spiking graph.
+    pub fn sync_plastic(&mut self) {
+        for (i, &(kc, mbon)) in self.plastic.iter().enumerate() {
+            let pre = self.groups.kenyon + kc;
+            let post = self.groups.mbon + mbon;
+            let _ = self.net.set_edge_weight(pre, post, self.kc_mbon[i]);
+        }
+    }
+
+    /// Present an odour vector to the antennae.
+    pub fn stimulate_odor(&mut self, odor: &[f32]) {
+        self.odor_drive = odor.to_vec();
+    }
+
+    /// Present the body heading (radians) to the compass ring.
+    pub fn stimulate_heading(&mut self, heading: f32) {
+        self.heading_drive = heading;
+    }
+
+    /// Set the dopamine level for this step (reward prediction error).
+    pub fn stimulate_reward(&mut self, dopamine: f32) {
+        self.dopamine = dopamine.clamp(-1.0, 1.0);
+    }
+
+    /// Advance one millisecond of brain time.
+    pub fn step(&mut self) -> BrainTick {
+        let n = self.net.len();
+        let mut external = vec![0.0f32; n];
+
+        // Antennae: odour channels drive receptors round-robin.
+        let channels = self.odor_drive.len().max(1);
+        for i in 0..SENSORY {
+            let o = self.odor_drive.get(i % channels).copied().unwrap_or(0.0);
+            external[self.groups.sensory + i] = o * 1.5;
+        }
+        // Antennal-lobe projection: sparse receptor field into every KC.
+        for (kc, rf) in self.kc_rf.iter().enumerate() {
+            let mut drive = 0.0;
+            for &(re, w) in rf {
+                drive += self.odor_drive.get(re % channels).copied().unwrap_or(0.0) * w;
+            }
+            external[self.groups.kenyon + kc] += drive;
+        }
+
+        // Compass: split heading drive between the two nearest ring cells.
+        let h = self.heading_drive.rem_euclid(TAU);
+        let idx = h / TAU * HEADING as f32;
+        let a = (idx.floor() as usize) % HEADING;
+        let b = (a + 1) % HEADING;
+        let frac = idx.fract();
+        external[self.groups.heading + a] += 0.8 * (1.0 - frac);
+        external[self.groups.heading + b] += 0.8 * frac;
+
+        // DANs are driven by the magnitude of the dopamine signal.
+        let dan_drive = self.dopamine.abs() * 2.0;
+        for j in 0..DAN {
+            external[self.groups.dan + j] += dan_drive;
+        }
+
+        // Central pattern drive keeps the fly walking even without sensory
+        // input; sensory and valence circuits modulate it. The drive must sit
+        // well above threshold or the pacemaker is too slow to explore.
+        external[self.groups.motor] += 4.0;
+        external[self.groups.motor + 1] += 3.0;
+
+        let mut currents = self.net.propagate(&external);
+        let kc_range = self.groups.kenyon_range();
+        kwta_in_place(&mut currents[kc_range.clone()], KC_SPARSE);
+        let spikes = self.net.fire(&currents);
+
+        self.kc_spikes = spikes[kc_range].to_vec();
+        self.mbon_spikes = spikes[self.groups.mbon_range()].to_vec();
+        let mbon = self.net.potentials()[self.groups.mbon_range()].to_vec();
+        BrainTick {
+            spikes: spikes.iter().filter(|s| **s).count(),
+            kc_active: self.kc_spikes.iter().filter(|s| **s).count(),
+            mbon,
+            mbon_active: self.mbon_spikes.iter().filter(|s| **s).count(),
+            dopamine: self.dopamine,
+            motor: motor_command(&spikes, self.groups),
+        }
+    }
+
+    /// Membrane potentials of every neuron (lab diagnostics).
+    pub fn potentials(&self) -> Vec<f32> {
+        self.net.potentials()
+    }
+}
+
+/// Keep exactly the `k` largest values (index order breaks ties), zero the
+/// rest. Negative currents of the losers are zeroed too, so the inhibitory
+/// pool cannot leak through the sparse readout.
+pub fn kwta_in_place(values: &mut [f32], k: usize) {
+    if k == 0 {
+        values.fill(0.0);
+        return;
+    }
+    if k >= values.len() {
+        return;
+    }
+    let mut order: Vec<usize> = (0..values.len()).collect();
+    order.sort_by(|&a, &b| {
+        values[b]
+            .partial_cmp(&values[a])
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    for &i in &order[k..] {
+        values[i] = 0.0;
+    }
+}
+
+/// Translate motor-neuron spikes into a body command.
+pub fn motor_command(spikes: &[bool], groups: Groups) -> MotorCommand {
+    let m = &spikes[groups.motor_range()];
+    let forward = if m[0] && !m[1] { 1.0 } else { 0.0 };
+    let turn = (m[2] as i32 - m[3] as i32) as f32 * 0.8;
+    MotorCommand { forward, turn }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn circuit_has_expected_populations() {
+        let brain = FlyBrain::new(7);
+        assert_eq!(brain.net.len(), TOTAL);
+        assert_eq!(brain.groups.kenyon_range().len(), KENYON);
+        assert_eq!(brain.groups.mbon_range().len(), MBON);
+        assert!(brain.net.edge_count() > TOTAL, "sparse but connected");
+    }
+
+    #[test]
+    fn plastic_weights_are_wired_into_the_net() {
+        let brain = FlyBrain::new(7);
+        assert!(!brain.plastic.is_empty());
+        for (i, &(kc, mbon)) in brain.plastic.iter().enumerate() {
+            let w = brain
+                .net
+                .weight(brain.groups.kenyon + kc, brain.groups.mbon + mbon)
+                .expect("plastic edge exists");
+            assert_eq!(w, brain.kc_mbon[i]);
+        }
+    }
+
+    #[test]
+    fn odor_recruits_at_most_k_sparse_kenyon_cells() {
+        let mut brain = FlyBrain::new(3);
+        brain.stimulate_odor(&[1.0; SENSORY]);
+        let mut active = 0;
+        for _ in 0..100 {
+            active = brain.step().kc_active;
+            if active > 0 {
+                break;
+            }
+        }
+        assert!(active > 0, "odour never recruited Kenyon cells");
+        assert!(active <= KC_SPARSE, "active={active}");
+    }
+
+    #[test]
+    fn kwta_keeps_only_top_k() {
+        let mut v = vec![0.1, 0.9, 0.4, -1.0, 0.7];
+        kwta_in_place(&mut v, 2);
+        assert_eq!(v, vec![0.0, 0.9, 0.0, 0.0, 0.7]);
+    }
+
+    #[test]
+    fn kwta_breaks_ties_by_count() {
+        // Identical drives used to defeat a value-threshold k-WTA.
+        let mut v = vec![4.8; 64];
+        kwta_in_place(&mut v, 8);
+        assert_eq!(v.iter().filter(|x| **x > 0.0).count(), 8);
+    }
+
+    #[test]
+    fn kwta_with_zero_k_silences_everything() {
+        let mut v = vec![1.0, 2.0];
+        kwta_in_place(&mut v, 0);
+        assert_eq!(v, vec![0.0, 0.0]);
+    }
+
+    #[test]
+    fn heading_drive_activates_compass_cells() {
+        let mut brain = FlyBrain::new(5);
+        brain.stimulate_heading(0.0);
+        let mut total = 0;
+        for _ in 0..10 {
+            brain.step();
+            let pot = brain.potentials();
+            total += (0..HEADING)
+                .filter(|i| pot[brain.groups.heading + i] > 0.0)
+                .count();
+        }
+        assert!(total > 0, "compass ring never charged");
+    }
+
+    #[test]
+    fn dopamine_is_stored_and_clamped() {
+        let mut brain = FlyBrain::new(5);
+        brain.stimulate_reward(3.0);
+        assert_eq!(brain.dopamine, 1.0);
+        brain.stimulate_reward(-0.4);
+        assert_eq!(brain.dopamine, -0.4);
+    }
+
+    #[test]
+    fn motor_command_maps_spikes() {
+        let groups = Groups::layout();
+        let mut spikes = vec![false; TOTAL];
+        spikes[groups.motor] = true;
+        spikes[groups.motor + 2] = true;
+        let cmd = motor_command(&spikes, groups);
+        assert_eq!(cmd.forward, 1.0);
+        assert!(cmd.turn > 0.0);
+        spikes[groups.motor + 1] = true;
+        assert_eq!(motor_command(&spikes, groups).forward, 0.0);
+    }
+
+    #[test]
+    fn mbon_reads_kenyon_activity() {
+        let mut brain = FlyBrain::new(3);
+        brain.stimulate_odor(&[1.0, 1.0]);
+        let mut kc = 0;
+        let mut mbon = 0;
+        for _ in 0..500 {
+            let t = brain.step();
+            kc += t.kc_active;
+            mbon += t.mbon_active;
+        }
+        assert!(kc > 0, "no Kenyon spikes");
+        assert!(mbon > 0, "no MBON spikes despite KC activity");
+    }
+
+    #[test]
+    fn same_seed_same_circuit() {
+        let a = FlyBrain::new(42);
+        let b = FlyBrain::new(42);
+        assert_eq!(a.plastic, b.plastic);
+        assert_eq!(a.net.edge_count(), b.net.edge_count());
+        let c = FlyBrain::new(43);
+        assert_ne!(a.plastic, c.plastic);
+    }
+}

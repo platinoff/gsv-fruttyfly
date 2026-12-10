@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/fruttyfly-core",
+    "crates/fruttyfly-hub",
+    "crates/fruttyfly-lab",
+    "crates/fruttyfly-cli",
+    "crates/fruttyfly-wasm",
+    "crates/fruttyfly-xtask",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+repository = "https://github.com/platinoff/gsv-fruttyfly"
+
+[workspace.dependencies]
+# internal crates
+fruttyfly-core = { path = "crates/fruttyfly-core" }
+fruttyfly-hub = { path = "crates/fruttyfly-hub" }
+fruttyfly-lab = { path = "crates/fruttyfly-lab" }
+# external crates - kept deliberately small; core has no network dependency
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs", "io-util", "signal"] }
+axum = "0.8"
+clap = { version = "4", features = ["derive"] }
+ureq = { version = "2", default-features = false, features = ["json"] }
+base64 = "0.22"
+sha2 = "0.10"
+
+# This box has ~8 GiB RAM: keep debug artifacts small and reproducible.
+[profile.dev]
+incremental = false
+debug = 1
+
+[profile.test]
+incremental = false
+debug = 1

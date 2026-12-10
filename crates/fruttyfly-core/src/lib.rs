@@ -1,0 +1,35 @@
+//! Fruttyfly core - a small digital fly organism for the GSV ecosystem.
+//!
+//! The crate is deliberately dependency-light (`serde` only): it is the part
+//! of the fly that must run identically on the hub, in a wasm browser tab, and
+//! inside tests. Networking lives in `fruttyfly-hub`, the web surface in
+//! `fruttyfly-lab`.
+//!
+//! Boundaries (see `docs/CONCEPT.md`):
+//! - a spiking-circuit *model* inspired by Drosophila, not a whole-brain replica;
+//! - mushroom-body-style associative learning, not a claim about insect qualia;
+//! - every capability the fly "uses" is an explicit GSV affordance, logged.
+
+#![forbid(unsafe_code)]
+
+pub mod body;
+pub mod circuits;
+pub mod connectome;
+pub mod learning;
+pub mod neuron;
+pub mod organism;
+pub mod rng;
+pub mod stats;
+pub mod world;
+
+pub use body::{Body, MotorCommand};
+pub use circuits::{FlyBrain, Groups};
+pub use connectome::{Connectome, ConnectomeError, Edge, NeuronSpec};
+pub use learning::{Affordance, CapabilityPolicy, RewardBaseline, ThreeFactorRule};
+pub use organism::{Checkpoint, EpisodeReport, Organism, TickReport};
+pub use rng::Rng;
+pub use stats::Stats;
+pub use world::{Food, World};
+
+/// Crate version, mirrored from Cargo.toml.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

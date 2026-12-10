@@ -1,0 +1,191 @@
+# Architecture - gsv-fruttyfly
+
+## 1. Crate graph
+
+```
+fruttyfly-core          (serde only)
+   ▲        ▲
+   │        │
+fruttyfly-hub     fruttyfly-lab ──► fruttyfly-cli  (bin: fruttyfly)
+   (ureq,             (axum, tokio)
+    base64, sha2)          │
+                           ▼
+                     fruttyfly-wasm (cdylib, raw ABI)
+                           ▲
+                     web/app.js (browser)
+```
+
+Rules:
+
+- `core` has **no** network, filesystem or clock dependency. It is the same
+  code on the hub, in wasm, and in tests.
+- `hub` is the only crate that opens a socket for GSV calls.
+- `lab` owns the web surface; it never implements simulation logic.
+- `cli` is a dispatcher; no simulation logic either.
+- `wasm` re-exports `core` through a raw C ABI.
+
+## 2. Core modules
+
+| Module | Responsibility | Key types |
+|---|---|---|
+| `rng` | deterministic xorshift64* | `Rng` |
+| `neuron` | LIF dynamics | `LifParams`, `LifState`, `step()` |
+| `connectome` | sparse spiking graph, adjacency list, weight edits | `Connectome`, `NeuronSpec`, `Edge`, `ConnectomeError` |
+| `circuits` | the canonical fly circuit, k-WTA, motor mapping | `FlyBrain`, `Groups`, `BrainTick`, `kwta_in_place()` |
+| `learning` | three-factor rule, affordance bandit, reward baseline | `ThreeFactorRule`, `CapabilityPolicy`, `Affordance`, `RewardBaseline` |
+| `body` | point-mass body in the arena | `Body`, `MotorCommand` |
+| `world` | food patches, Gaussian odour plumes, eating | `World`, `Food` |
+| `organism` | composition, tick loop, checkpoints | `Organism`, `TickReport`, `EpisodeReport`, `Checkpoint` |
+| `stats` | bounded reward window, learning curve | `Stats` |
+
+### 2.1 Neuron model
+
+```
+dv/dt = (v_rest - v + I) / tau_m          (Euler, dt = 1 ms)
+spike  if v >= v_threshold  →  v = v_reset, refractory = 2 ms
+```
+
+### 2.2 Circuit layout (105 neurons)
+
+| Population | Count | Role |
+|---|---|---|
+| sensory | 16 | antennae, odour drive, feed DANs |
+| Kenyon | 64 | sparse olfactory code (k-WTA, k=8) |
+| MBON | 8 | valence readout (threshold 0.6, tau 30 ms) |
+| DAN | 4 | dopaminergic; driven by \|dopamine\| |
+| APL | 1 | global lateral inhibition |
+| heading | 8 | compass ring attractor |
+| motor | 4 | forward, brake, turn-left, turn-right |
+
+Edges: sparse olfactory receptive fields into KCs (4 receptors each,
+weight 1.2), plastic KC→MBON (8 inputs per MBON, initial weight 2.0), KC↔APL,
+ring attractor, compass/MBON → motor.
+
+### 2.3 One tick
+
+```
+world.odor_at(body) ──► brain.stimulate_odor
+body.heading        ──► brain.stimulate_heading
+                        brain.step()
+                          ├─ external drive (odour, RF→KC, compass, DAN, motor tone)
+                          ├─ connectome.propagate(external)   (recurrent + external)
+                          ├─ kwta_in_place(KC currents, 8)
+                          ├─ connectome.fire(currents)        (LIF, spikes)
+                          └─ BrainTick { spikes, kc_active, mbon, mbon_active, motor }
+body.step(motor + spontaneous turn noise)
+world.eat(body) ──► reward
+dopamine = baseline.update(reward)          (RPE)
+brain.stimulate_reward(dopamine)
+rule.observe(kc_spikes, mbon_spikes)
+rule.apply(dopamine, brain.kc_mbon)         (clamped [0, 4])
+brain.sync_plastic()
+every 20 ticks: policy.choose(rng)
+if reward > 0: policy.reinforce(current_affordance, reward)
+stats.push(reward, spikes)
+```
+
+Determinism: the only randomness is `Rng`, seeded by `Organism::new(seed)`
+and saved in checkpoints. No wall clock, no thread scheduling, no hash-map
+iteration order in the numeric path.
+
+## 3. Hub layer (`fruttyfly-hub`)
+
+```
+transport.rs   HubTransport trait
+               ├─ UreqTransport (real HTTP, optional timeout)
+               └─ test Fake
+ops.rs         pure bodies: join_body, weights_matvec_body,
+               register_tensor_body, chunk_body, f32<->LE bytes,
+               chunk_slices, sha256_hex
+client.rs      HubClient<T: HubTransport>:
+               health, mesh, join, enqueue, poll, upload_chunk,
+               register_tensor, dispatch_matvec
+               MeshSummary / PeerRow (parsed from the real mesh wire)
+```
+
+Failure policy: every method returns `Result<_, String>`; callers decide.
+The lab surfaces the error in the mesh panel; the CLI prints it; the organism
+never blocks on the hub.
+
+## 4. Lab layer (`fruttyfly-lab`)
+
+```
+state.rs   LabState { organism, console ring, last report, hub, seed }
+           SharedLab = Arc<Mutex<LabState>>
+           tick(n) / train(t) / stimulus(r) / reset(seed) / snapshot()
+           console_since(seq)
+api.rs     router(lab) -> axum::Router
+           GET  /, /app.js, /health
+           GET  /api/lab/{state,console,mesh}
+           POST /api/lab/{tick,train,stimulus,reset}
+lib.rs     serve(lab, SocketAddr)
+```
+
+All handlers answer JSON with `{ok: true|false, ...}`; a poisoned mutex is a
+message, never a panic. `MAX_TICKS_PER_CALL = 1000` bounds one request.
+
+## 5. CLI (`fruttyfly-cli`)
+
+```
+fruttyfly [--hub URL] [--seed N] <command>
+  run        [--ticks N] [--verbose] [--train] [--json]
+  train      [--episodes N] [--ticks N]
+  mesh       [--json]                 # live hub probe
+  lab        [--port 9781] [--allow-lan]
+  connectome [--json]
+  fly        [--json]                 # 20-tick warm-up snapshot
+```
+
+## 6. WASM ABI (`fruttyfly-wasm`)
+
+```
+ff_init(seed: u32)
+ff_step(steps: u32) -> f32
+ff_state_json() -> *const u8   // UTF-8 snapshot, valid until next call
+ff_state_len() -> u32
+```
+
+No `wasm-bindgen`, no JS toolchain: `web/app.js` can instantiate the module
+with `WebAssembly.instantiateStreaming` and read linear memory. Built by
+`cargo xtask wasm` into `web/fruttyfly_wasm.wasm` (gitignored).
+
+## 7. Data and persistence
+
+- Checkpoints: JSON, schema `Checkpoint` v1 (see `TZ.md` §6.4). Membrane
+  state is intentionally not persisted.
+- Web assets: `web/index.html`, `web/app.js`, embedded at compile time via
+  `include_str!`.
+- No database, no secrets, no `data/` content committed.
+
+## 8. Failure modes
+
+| Failure | Behaviour |
+|---|---|
+| Hub down | `mesh` panel shows `ok:false`; organism keeps running; CLI prints the error |
+| Port 9781 busy | `lab` exits with a clear serve error |
+| Bad checkpoint | `Organism::load` returns a descriptive error (version / weight count) |
+| Malformed hub JSON | tolerant parser returns empty/default rows, never panics |
+| Request over 1000 ticks | clamped |
+| Poisoned lab mutex | `{ok:false,error:"lab state poisoned"}` |
+
+## 9. Extension points
+
+- **New neuron population**: add a field to `Groups`, push specs in
+  `FlyBrain::new`, wire edges; `TOTAL` grows automatically.
+- **New learning rule**: implement next to `ThreeFactorRule`, keep it
+  `observe`/`apply` shaped so the organism can swap it.
+- **New GSV op**: add a body builder in `hub::ops`, a typed call in
+  `HubClient`, and a row in `RESEARCH.md` §5.
+- **New lab panel**: extend `LabState::snapshot()` and the JS renderer; the
+  API stays JSON-only.
+
+## 10. Test map
+
+| Suite | Count | Covers |
+|---|---|---|
+| `fruttyfly-core` | 63 | RNG, LIF, connectome validation, k-WTA, circuit activity, learning rule, bandit, body, world, organism determinism, checkpoints |
+| `fruttyfly-hub` | 19 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, error propagation |
+| `fruttyfly-lab` | 11 | state ring, tick cap, snapshot shape, reset, stimulus, router endpoints |
+| `fruttyfly-wasm` | 4 | ABI before/after init, state buffer |
+| `fruttyfly-cli` | 4 | clap definition, defaults, global flags |
+| **total** | **101** | |

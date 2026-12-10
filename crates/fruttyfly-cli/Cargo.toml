@@ -1,0 +1,19 @@
+[package]
+name = "fruttyfly-cli"
+description = "Command line and console for the digital fly."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "fruttyfly"
+path = "src/main.rs"
+
+[dependencies]
+fruttyfly-core = { workspace = true }
+fruttyfly-hub = { workspace = true }
+fruttyfly-lab = { workspace = true }
+clap = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }

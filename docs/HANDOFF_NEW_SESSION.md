@@ -1,0 +1,48 @@
+# gsv-fruttyfly - HANDOFF_NEW_SESSION
+
+## Сталий стан
+
+| Що | Значення |
+|---|---|
+| Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
+| Версія | `0.1.0` (FF-0 scaffold, 2026-12-09) |
+| HEAD | перший коміт FF-0 - дивись `git log -1 --oneline` |
+| Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **101 тест** ✓ · `cargo xtask wasm` ✓ (193 407 B) |
+| Ratio | Rust 95.0% коду (`.rs` / `.rs+.js+.json`) |
+| Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
+| Стан | FF-0 закрито; наступні бенди FF-1…FF-10 на борді |
+
+## Що вже є
+
+- **core**: LIF-нейрони, розріджений коннектом (adjacency list), 105-нейронна
+  схема мухи (16 sensory · 64 KC · 8 MBON · 4 DAN · 1 APL · 8 compass · 4 motor),
+  k-WTA 8/64, трифакторне навчання KC→MBON, affordance-бандит, тіло/світ,
+  організм із детермінованим тіком, JSON-чекпойнти.
+- **hub**: `HubTransport`-шов + ureq-реалізація, чисті wire-хелпери (join,
+  weights_matvec, register_tensor, chunk, f32↔LE, sha256), типізований
+  `HubClient` із mesh-парсингом реального `GET /api/wgpu/mesh`.
+- **lab**: axum `:9781`, стан-знімок, консоль-ring 400, tick/train/stimulus/reset,
+  mesh-проксі з fail-open, тонка HTML/JS-сторінка.
+- **cli**: `fruttyfly run | train | mesh | lab | connectome | fly`.
+- **wasm**: raw ABI `ff_init/ff_step/ff_state_json/ff_state_len`, збірка
+  `cargo xtask wasm`.
+- **xtask**: `verify`, `wasm`, `loc`.
+
+## Наступні кроки (у порядку)
+
+1. **FF-1** brain core hardening (connectome JSON, spike raster, benchmark).
+2. **FF-2** learning quality + full-state checkpoint.
+3. **FF-3** foraging benchmark - чесний вердикт «чи вчиться».
+4. **FF-4** живі дроти до хабa (join/mesh/poll), fail-open доказ.
+5. **FF-5** mesh compute: KC→MBON через `weights_matvec`.
+6. **FF-6/7** лаб v2 + wasm у сторінці.
+7. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
+
+## Важливо
+
+- MSYS2 bash, ніколи PowerShell; `unset RUSTUP_TOOLCHAIN` перед cargo.
+- Не чіпати `S:/rust/GSV/target/live/`, `:8091`, токени, чужі репо.
+- Хаб - fail-open: муха живе без нього.
+- Детермінізм - контракт: жодного часу/OS-ентропії в `fruttyfly-core`.
+- Біологічна чесність: спрощення документуються в `docs/RESEARCH.md`.

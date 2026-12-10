@@ -1,0 +1,20 @@
+# Build artifacts
+/target
+**/*.rs.bk
+*.pdb
+
+# Generated wasm (built by `cargo xtask wasm`)
+/web/fruttyfly_wasm.wasm
+
+# Local runtime data / checkpoints / secrets (never commit)
+/data/*
+!/data/.gitkeep
+*.checkpoint.json
+.env
+.env.*
+*.pem
+*.key
+
+# OS noise
+.DS_Store
+Thumbs.db

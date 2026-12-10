@@ -1,0 +1,136 @@
+//! `cargo xtask <task>` - the product's own build gates.
+//!
+//! - `verify` - fmt check, clippy `-D warnings`, tests;
+//! - `wasm`   - build the browser brain and copy it into `web/`;
+//! - `loc`    - print the Rust-first line audit.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::{exit, Command};
+
+fn main() {
+    let task = std::env::args().nth(1).unwrap_or_else(|| "verify".into());
+    let ok = match task.as_str() {
+        "verify" => verify(),
+        "wasm" => wasm(),
+        "loc" => loc(),
+        other => {
+            eprintln!("unknown task `{other}` (verify | wasm | loc)");
+            false
+        }
+    };
+    if !ok {
+        exit(1);
+    }
+}
+
+fn sh(program: &str, args: &[&str]) -> bool {
+    println!("$ {program} {}", args.join(" "));
+    match Command::new(program).args(args).status() {
+        Ok(s) if s.success() => true,
+        Ok(s) => {
+            eprintln!("exit {s}");
+            false
+        }
+        Err(e) => {
+            eprintln!("spawn {program}: {e}");
+            false
+        }
+    }
+}
+
+fn verify() -> bool {
+    sh("cargo", &["fmt", "--all", "--", "--check"])
+        && sh(
+            "cargo",
+            &["clippy", "--all-targets", "--", "-D", "warnings"],
+        )
+        && sh("cargo", &["test"])
+}
+
+fn wasm() -> bool {
+    const ARTIFACT: &str = "target/wasm32-unknown-unknown/release/fruttyfly_wasm.wasm";
+    const DEST: &str = "web/fruttyfly_wasm.wasm";
+    if !sh(
+        "cargo",
+        &[
+            "build",
+            "-p",
+            "fruttyfly-wasm",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--release",
+        ],
+    ) {
+        return false;
+    }
+    match std::fs::copy(ARTIFACT, DEST) {
+        Ok(bytes) => {
+            println!("copied {bytes} B -> {DEST}");
+            true
+        }
+        Err(e) => {
+            eprintln!("copy {ARTIFACT} -> {DEST}: {e}");
+            false
+        }
+    }
+}
+
+fn loc() -> bool {
+    let mut buckets: BTreeMap<&'static str, usize> = BTreeMap::new();
+    for root in ["crates", "web", "docs"] {
+        walk(Path::new(root), &mut buckets);
+    }
+    let total: usize = buckets.values().sum();
+    println!("fruttyfly line audit ({total} lines)");
+    for (name, lines) in &buckets {
+        let share = if total == 0 {
+            0.0
+        } else {
+            *lines as f64 / total as f64 * 100.0
+        };
+        println!("  {name:<6} {lines:>7}  {share:5.1}%");
+    }
+    let code: usize = ["rs", "js", "json"]
+        .iter()
+        .map(|k| buckets.get(k).copied().unwrap_or(0))
+        .sum();
+    let rust = buckets.get("rs").copied().unwrap_or(0) as f64;
+    let share = if code == 0 {
+        0.0
+    } else {
+        rust / code as f64 * 100.0
+    };
+    println!("rust share of code (.rs/.js/.json): {share:.2}%");
+    true
+}
+
+fn walk(dir: &Path, buckets: &mut BTreeMap<&'static str, usize>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if path.file_name().and_then(|s| s.to_str()) == Some("target") {
+                continue;
+            }
+            walk(&path, buckets);
+        } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
+            let bucket = match ext {
+                "rs" => "rs",
+                "js" => "js",
+                "json" => "json",
+                "md" => "md",
+                "html" | "css" => "web",
+                "toml" => "toml",
+                "wasm" => "wasm",
+                _ => "other",
+            };
+            let lines = std::fs::read_to_string(&path)
+                .map(|t| t.lines().count())
+                .unwrap_or(0);
+            *buckets.entry(bucket).or_default() += lines;
+        }
+    }
+}

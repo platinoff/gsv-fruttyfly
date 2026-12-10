@@ -1,0 +1,173 @@
+# Research notes - gsv-fruttyfly
+
+Living document. Every simplification in the code should be traceable to a
+line here; every claim about the real fly should be traceable to a source.
+
+Status: 2026-12-09, FF-0. Written from the FlyWire / mushroom-body / e-prop
+literature and from the actual GSV mesh surface in `S:/rust/GSV`.
+
+## 1. What the real fly brain is
+
+| Fact | Value | Source |
+|---|---|---|
+| Neurons in an adult female brain (whole brain, both optic lobes) | **139,255** | FlyWire, Dorkenwald et al., *Nature* 634 (2024) |
+| Chemical synapses between those proofread neurons | **54.5 million** | same |
+| Synapse points including non-proofread segments | ~130 million | FlyWire data release v783 |
+| Hemibrain (earlier partial reconstruction) | ~20,000 uncropped neurons, ~14M synapses | Scheffer et al., cited in the FlyWire paper |
+| Larva whole brain (first instar) | 3,016 neurons | Winding et al. 2023, cited in FlyWire |
+| Cell types annotated | >8,400 | FlyWire / Schlegel et al., *Nature* 2024 |
+| Neuropil regions with synapse counts | 78 | Virtual Fly Brain / FlyWire v783 |
+
+Implication: a consumer PC cannot simulate 139k neurons with realistic
+dynamics at interactive speed, and this project does not pretend to. The
+project is a **scaled model organism**: a few hundred synapses that exhibit
+the same *motifs* (sparse coding, associative plasticity, compass ring,
+motor readout) and the same *wiring to the ecosystem*.
+
+## 2. Mushroom body - the learning circuit we model
+
+The mushroom body (MB) is the insect associative-learning centre:
+
+- ~**2000 Kenyon cells (KCs)** per hemisphere, 21 MBON types, 20 DAN types,
+  15 compartments (Aso et al., *eLife* 2014, "The neuronal architecture of the
+  mushroom body provides a logic for associative learning").
+- Odours are encoded as **sparse, high-dimensional KC activity** (pattern
+  separation). MBONs read that code; dopaminergic neurons (DANs) deliver a
+  reinforcement signal to compartmentalised KC→MBON synapses.
+- This is the canonical three-factor circuit: pre activity × post activity ×
+  neuromodulator.
+
+The fly also uses the MB for foraging decisions; a published spiking model of
+foraging in flying insects shows the same decomposition (sensory coding →
+associative valence → motor program): Nawrot lab, *PNAS* 2020, "A spiking
+neural program for sensorimotor control during foraging in flying insects".
+
+### What fruttyfly keeps
+
+- 64 KCs, 8 MBONs, 4 DANs, 1 APL inhibitory neuron.
+- `k`-WTA sparse code (8/64 = 12.5% active; biology is roughly 5-10%).
+- Plastic KC→MBON weights updated by `η · dopamine · eligibility`.
+- Dopamine = reward prediction error (reward − running baseline), the
+  minimal TD-style teaching signal.
+
+### What fruttyfly simplifies
+
+- 64 KCs instead of ~2000 per hemisphere; no compartmentalised MBON dendrites.
+- LIF neurons instead of biophysical conductance models.
+- One global dopamine scalar instead of 20 DAN compartments.
+- No octopamine/serotonin, no hemibrain connectome.
+
+## 3. Connectome-constrained models
+
+Lappalainen et al., *Nature* 634, 1132-1140 (2024), "Connectome-constrained
+networks predict neural activity across the fly visual system": a deep
+mechanistic network built from the optic-lobe connectome, with unknown
+neuron/synapse parameters optimised for motion detection, predicted activity
+across 26 experimental studies. Code: `TuragaLab/flyvis` (MIT).
+
+Lesson used here: **connectivity alone is a strong prior**, but dynamics
+parameters are not known - they must be chosen, optimised, or (in our case)
+documented. During FF-0 the LIF/MBON parameters had to be tuned empirically
+(MBON threshold 0.6, tau 30 ms) because the default LIF was just below
+threshold; this is recorded, not hidden.
+
+## 4. Learning rule - e-prop family
+
+Bellec et al., *Nature Communications* 11, 3625 (2020), "A solution to the
+learning dilemma for recurrent networks of spiking neurons" introduced
+**e-prop**: eligibility traces (local, online) multiplied by a learning
+signal, avoiding BPTT. It is the biologically plausible parent of our rule:
+
+```
+Δw_ij = -η Σ_t  L_j(t) · e_ij(t)          (e-prop)
+Δw_ij =  η · dopamine · eligibility_ij   (fruttyfly, simplified)
+```
+
+Differences: no adaptive threshold, no recurrent learning signal, no
+surrogate gradient; the dopamine scalar replaces `L_j(t)`. That is enough to
+demonstrate associative learning and to keep the rule local and cheap.
+
+## 5. GSV mesh as a compute substrate
+
+From the GSV source (`src/boxes/wgpu.rs`), the hub exposes these peer ops:
+
+| Op | Dims | FLOPs / iter | Use in fruttyfly |
+|---|---|---|---|
+| `matmul64` | 64×64 | 524,288 | dense 64×64 blocks (AL projection) |
+| `matvec` | 256×1024 | 524,288 | generic dense layer |
+| `matvec_shard` | 256×1024 | 524,288 | sharded layer |
+| `mlpblock` | 1024×1024 | 1,048,576 | two chained matvecs + SiLU |
+| `layernorm` | 1024 | 2,048 | normalisation |
+| `softmax` | 1024 | 2,048 | policy / attention-like readout |
+| `minilm` | 1024×1024 | 524,288 | one mini-LM layer |
+| `weights_matvec` | by-tensor | 7,340,032 (upper bound) | **KC→MBON slab** - real trained weights |
+| `weights_matvec_block` | by-block | - | multi-tensor block |
+
+Key architectural fact: `weights_matvec` runs against a tensor registered in
+the hub's weight store, so the fly's *own* learned weights can be shipped to
+the mesh, verified against the hub's CPU reference, and returned. That is the
+honest definition of "the fly's wires reach other devices".
+
+Constraints observed in the hub code:
+- peer join carries `device_class` (bounded lowercase alnum/dash) and optional
+  `cores` / `device_memory`;
+- a peer lease expires (`lease_until`), poll refreshes it;
+- heavyweight ops (`weights_matvec*`) are routed only to peers with fresh
+  proofs (`proof_gate`) - a new peer bootstraps on lighter probe ops first;
+- tensors are content-addressed by SHA-256 chunks and must total exactly
+  `rows*cols*4` bytes;
+- `x` for `weights_matvec` is limited by the 256 KiB POST cap (`x_spec`
+  `onehot:<index>:<len>` exists for huge vectors).
+
+Implication for FF-5: a new fly peer must first prove itself on a light op
+(e.g. `matmul64`), exactly like the browser peers; the mesh backend needs a
+bootstrap phase.
+
+## 6. Design decisions derived from the research
+
+| Decision | Why |
+|---|---|
+| Sparse connectome (adjacency list, not dense N×N) | 139k-neuron graphs are sparse; the data structure should not cap the scale |
+| k-WTA instead of relying on emergent inhibition | guaranteed sparse code, testable; APL inhibition is still wired |
+| LIF + three-factor rule | cheapest biologically motivated online learner; maps to mesh matvec |
+| Reward baseline → dopamine | RPE is the standard teaching signal; without it weights only grow |
+| Affordance bandit | makes "learns to use GSV capabilities" a measurable policy, not a slogan |
+| Hub client behind a transport trait | wire logic testable without a live hub; failure is explicit |
+| Core has `serde` only | the same brain must run in wasm, on the hub, and in tests |
+| Raw wasm ABI (no wasm-bindgen) | keeps the UI dependency-free and the build `cargo`-only |
+
+## 7. Open questions
+
+1. Which real connectome subset (if any) should be imported? FlyWire data is
+   CC BY-NC 4.0 for some products / CC BY 4.0 for the Zenodo connectivity -
+   an owner licensing decision (FF-9), not a code decision.
+2. Does the three-factor rule with RPE actually improve foraging over a
+   random walk in this world? Needs a controlled benchmark (FF-3).
+3. Can KC→MBON offload via `weights_matvec` beat local CPU for our sizes?
+   The mesh has per-task overhead; likely no below ~1M weights (FF-5 measures
+   it honestly).
+4. Which affordance reward definition teaches something meaningful rather
+   than a bandit artefact? Current scaffold reinforces on meals (FF-3/FF-9).
+
+## 8. Sources
+
+- Dorkenwald et al., "Neuronal wiring diagram of an adult brain", *Nature*
+  634 (2024). https://www.nature.com/articles/s41586-024-07558-y
+- Schlegel et al., "Whole-brain annotation and multi-connectome cell typing
+  of Drosophila", *Nature* (2024).
+- Lappalainen et al., "Connectome-constrained networks predict neural
+  activity across the fly visual system", *Nature* 634, 1132-1140 (2024).
+  https://www.nature.com/articles/s41586-024-07939-3
+- Bellec et al., "A solution to the learning dilemma for recurrent networks
+  of spiking neurons", *Nature Communications* 11, 3625 (2020).
+  https://www.nature.com/articles/s41467-020-17236-y
+- Aso et al., "The neuronal architecture of the mushroom body provides a
+  logic for associative learning", *eLife* (2014).
+  https://elifesciences.org/articles/04577
+- Nawrot lab, "A spiking neural program for sensorimotor control during
+  foraging in flying insects", *PNAS* (2020).
+  https://www.pnas.org/doi/10.1073/pnas.2009821117
+- FlyWire data: https://flywire.ai/ · https://codex.flywire.ai/ ·
+  Zenodo record 10676866
+- GSV hub surface: `S:/rust/GSV/src/boxes/wgpu.rs`,
+  `S:/rust/GSV/src/server/mod.rs` (read 2026-12-09)
