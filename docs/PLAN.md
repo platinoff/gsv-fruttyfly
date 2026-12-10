@@ -206,6 +206,18 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **173 passed / 0 failed**; clippy clean
 - board ticket FF-13 `t-1796874387935912800` closed `done`
 
+## FF-14 evidence (done 2026-12-09)
+
+- owner observation: with Auto life on, the fly grinds along the arena wall
+- wall reflex in `Body::step`: a clamped step mirrors the heading off the
+  touched wall (a corner flips both components), so the fly turns back inside
+- tests: `wall_reflex_turns_the_fly_away`, `wall_reflex_handles_corners`
+- measured: the random walker profits most (1000-tick 6-patch reward
+  4.000 -> 9.200) while the brain-driven fly stays at 4.600 - the reflex fixes
+  the grinding, not the weak exploration policy (honest note in RESEARCH §7)
+- `cargo test --workspace`: **175 passed / 0 failed**; clippy clean
+- board ticket FF-14 `t-1796874743113345300` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

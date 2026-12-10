@@ -60,13 +60,28 @@ pub fn wrap_angle(a: f32) -> f32 {
 impl Body {
     /// Integrate one tick of motor command over `dt` seconds.
     pub fn step(&mut self, motor: MotorCommand, dt: f32) {
+        use std::f32::consts::PI;
         let dt = dt.max(0.0);
         let forward = motor.forward.clamp(0.0, 1.0);
         let turn = motor.turn.clamp(-1.0, 1.0);
         self.heading = wrap_angle(self.heading + turn * TURN_RATE * dt);
         let speed = forward * MAX_SPEED;
-        self.x = (self.x + speed * self.heading.cos() * dt).clamp(-ARENA_HALF, ARENA_HALF);
-        self.y = (self.y + speed * self.heading.sin() * dt).clamp(-ARENA_HALF, ARENA_HALF);
+        let nx = self.x + speed * self.heading.cos() * dt;
+        let ny = self.y + speed * self.heading.sin() * dt;
+        let hit_x = nx.abs() > ARENA_HALF;
+        let hit_y = ny.abs() > ARENA_HALF;
+        self.x = nx.clamp(-ARENA_HALF, ARENA_HALF);
+        self.y = ny.clamp(-ARENA_HALF, ARENA_HALF);
+        // Wall reflex: a real fly turns away when its antennae touch a wall.
+        // Mirroring the heading is the smallest version - without it the fly
+        // grinds along the boundary while its heading keeps pointing outward.
+        if hit_x && hit_y {
+            self.heading = wrap_angle(self.heading + PI);
+        } else if hit_x {
+            self.heading = wrap_angle(PI - self.heading);
+        } else if hit_y {
+            self.heading = wrap_angle(-self.heading);
+        }
         self.energy = (self.energy - 0.002 * forward * dt).clamp(0.0, 1.0);
     }
 
@@ -144,6 +159,57 @@ mod tests {
         let before = b.energy;
         b.eat(0.5);
         assert!(b.energy > before);
+    }
+
+    #[test]
+    fn wall_reflex_turns_the_fly_away() {
+        let mut b = Body {
+            x: ARENA_HALF,
+            y: 0.0,
+            heading: 0.0,
+            energy: 1.0,
+        };
+        b.step(
+            MotorCommand {
+                forward: 1.0,
+                turn: 0.0,
+            },
+            0.1,
+        );
+        // Heading was +x into the wall; it must now point back inside.
+        assert!(b.heading.cos() < 0.0, "heading {}", b.heading);
+        let before = b.x;
+        b.step(
+            MotorCommand {
+                forward: 1.0,
+                turn: 0.0,
+            },
+            0.1,
+        );
+        assert!(b.x < before, "fly did not leave the wall: x={}", b.x);
+    }
+
+    #[test]
+    fn wall_reflex_handles_corners() {
+        let mut b = Body {
+            x: ARENA_HALF,
+            y: ARENA_HALF,
+            heading: std::f32::consts::FRAC_PI_4,
+            energy: 1.0,
+        };
+        b.step(
+            MotorCommand {
+                forward: 1.0,
+                turn: 0.0,
+            },
+            0.1,
+        );
+        assert!(
+            b.heading.cos() < 0.0 && b.heading.sin() < 0.0,
+            "h={}",
+            b.heading
+        );
+        assert!(b.x.abs() <= ARENA_HALF && b.y.abs() <= ARENA_HALF);
     }
 
     #[test]

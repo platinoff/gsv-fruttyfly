@@ -156,13 +156,13 @@ are alive; the slab lane itself works regardless (numbers in §7).
 
 | Metric | Value |
 |---|---|
-| Organism tick | **94.9 us/tick** (2026-12-09) |
-| Throughput | **10,535 ticks/s** |
-| 5000 ticks | 0.475 s |
+| Organism tick | **80.2 us/tick** (2026-12-09) |
+| Throughput | **12,462 ticks/s** |
+| 5000 ticks | 0.401 s |
 
-The number is dominated by box load, not by the model: the same binary
-measured 55.4 us/tick on 2026-12-08 and ~96 us/tick with FF-11 stashed on
-2026-12-09. Treat it as an order of magnitude, not a benchmark.
+The number is dominated by box load, not by the model: runs on 2026-12-09
+measured 80-100 us/tick, and the same binary measured 55.4 us/tick on
+2026-12-08. Treat it as an order of magnitude, not a benchmark.
 A tick is one brain step (105 LIF neurons, ~250 synapses, k-WTA) plus one
 body/world step and the three-factor update. Release builds are faster; FF-3
 should record both before any performance claim. The point of the number is
@@ -194,12 +194,11 @@ and 6 food patches; reward is the mean per run over 5 seeds.
 
 | Food | Learn 300 | Frozen 300 | Random 300 | Learn 1000 | Frozen 1000 | Random 1000 |
 |---|---|---|---|---|---|---|
-| 1 | 0.000 | 0.000 | 0.400 | 0.400 | 0.400 | 0.600 |
-| 3 | 1.200 | 1.200 | 2.200 | 2.400 | 2.400 | 2.200 |
-| 6 | 2.000 | 1.800 | 3.950 | 4.600 | 4.600 | 4.000 |
+| 1 | 0.000 | 0.000 | 0.400 | 0.400 | 0.400 | 2.000 |
+| 3 | 1.200 | 1.200 | 2.200 | 2.400 | 2.400 | 5.200 |
+| 6 | 2.000 | 1.800 | 4.150 | 4.600 | 4.600 | 9.200 |
 
-Verdicts (5% band): at 300 ticks - **baseline ahead** at every density; at
-1000 ticks - **baseline ahead** at 1 patch, **no clear effect** at 3 and 6.
+Verdicts (5% band): **baseline ahead** at every density and both horizons.
 Learning never leads.
 
 Reward curve, 300 ticks, episodes 1..10 (frozen is identical to learn in
@@ -237,9 +236,16 @@ motor-influence ticket opened from this report.
 (approach MBONs excite the forward unit, avoid MBONs hit the brake, the brake
 pacemaker dropped to 0.4, eta raised to 0.2). The learning and frozen arms
 are now different at 6 food patches / 300 ticks (2.000 vs 1.800, still behind
-the random walk's 3.950); at 1 and 3 patches they tie at this sample size and
+the random walk's 4.150); at 1 and 3 patches they tie at this sample size and
 the 1000-tick arms reconverge. Two tests prove learned weights change the
 motor command; the foraging advantage remains unproven.
+
+**FF-14 update (2026-12-09):** the fly now bounces off the arena wall instead
+of grinding along it (wall reflex in `Body::step`). The random walker profits
+most - 1000-tick reward at 6 patches rose 4.000 -> 9.200 - while the fly's
+brain-driven walk stays at 4.600: its heading ring keeps steering it back
+into the wall. The reflex fixed the observed "sliding along the wall", not
+the fly's weak exploration policy.
 
 ### Mesh compute: KC->MBON slab (FF-5, 2026-12-09)
 

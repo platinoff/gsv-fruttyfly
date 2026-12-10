@@ -199,9 +199,9 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 
 | Suite | Count | Covers |
 |---|---|---|
-| `fruttyfly-core` | 111 | RNG, LIF (incl. SFA), connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN + plastic motor influence, per-population params, raster ring, learning rule (Hebbian/STDP, compartments, shape errors), bandit, body, world, organism determinism, learned-trajectory divergence, exact checkpoints, learning + foraging benchmarks, dense matvec |
+| `fruttyfly-core` | 113 | RNG, LIF (incl. SFA), connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN + plastic motor influence, per-population params, raster ring, learning rule (Hebbian/STDP, compartments, shape errors), bandit, body (incl. wall reflex), world, organism determinism, learned-trajectory divergence, exact checkpoints, learning + foraging benchmarks, dense matvec |
 | `fruttyfly-hub` | 24 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, poll loop, group result assembly, error propagation |
 | `fruttyfly-lab` | 21 | state ring, tick cap, snapshot shape, reset, stimulus, affordance control, raster, SSE broadcast, token gate, wasm file, auto rate, router endpoints |
 | `fruttyfly-wasm` | 5 | ABI before/after init, state buffer, state JSON shape |
 | `fruttyfly-cli` | 12 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench, mesh join/polls, mesh-compute, fly watch, train json, checkpoint roundtrip |
-| **total** | **173** | |
+| **total** | **175** | |
