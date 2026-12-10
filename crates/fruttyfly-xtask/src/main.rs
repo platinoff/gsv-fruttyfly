@@ -106,13 +106,27 @@ fn wasm_opt(src: &str) -> Option<()> {
             "-o",
             OUT,
         ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .ok()?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         match child.try_wait() {
-            Ok(Some(status)) if status.success() => return Some(()),
-            Ok(Some(_)) => return None,
+            Ok(Some(status)) => {
+                let out = child.wait_with_output().ok()?;
+                if status.success() {
+                    return Some(());
+                }
+                let err = String::from_utf8_lossy(&out.stderr);
+                let mut lines: Vec<&str> = err.lines().filter(|l| !l.trim().is_empty()).collect();
+                let keep = lines.len().saturating_sub(6);
+                lines.drain(..keep);
+                eprint!("wasm-opt failed ({}): ", status);
+                eprintln!("{}", lines.join("\n"));
+                return None;
+            }
             Ok(None) if std::time::Instant::now() < deadline => {
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
