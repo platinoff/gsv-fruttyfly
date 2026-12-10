@@ -402,6 +402,11 @@ impl<T: HubTransport> HubClient<T> {
         }
     }
 
+    /// `POST /api/wgpu/task/result` - the peer's done/failed envelope.
+    pub fn post_result(&self, body: &Value) -> Result<Value, String> {
+        self.transport.post("/api/wgpu/task/result", body)
+    }
+
     /// `POST /api/wgpu/weights/chunk`; returns the hub's content-addressed key.
     pub fn upload_chunk(&self, bytes: &[u8]) -> Result<String, String> {
         let v = self
@@ -723,6 +728,20 @@ mod tests {
         let body = calls[0].2.as_ref().unwrap();
         assert_eq!(body["dims"][0], 8);
         assert_eq!(body["chunks"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn post_result_goes_to_the_result_path() {
+        let fake = Fake::with(vec![Ok(json!({ "ok": true, "status": "done" }))]);
+        let client = HubClient::new(fake);
+        let v = client
+            .post_result(&json!({ "peer_id": 46, "task_id": "mt-1", "ok": true }))
+            .unwrap();
+        assert_eq!(v["status"], "done");
+        let calls = client.transport.calls();
+        assert_eq!(calls[0].0, "POST");
+        assert_eq!(calls[0].1, "/api/wgpu/task/result");
+        assert_eq!(calls[0].2.as_ref().unwrap()["task_id"], "mt-1");
     }
 
     #[test]

@@ -268,6 +268,19 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **181 passed / 0 failed**; clippy clean
 - board ticket FE-2 `t-1796877074623802500` closed `done`
 
+## FE-1 evidence (done 2026-12-10)
+
+- worker loop: `mesh --join --work N` polls the hub, executes a claimed probe
+  task locally and posts the result back (`POST /api/wgpu/task/result`)
+- probe executor (`fruttyfly-hub::probe`): `matmul64` with the same matrices
+  as the browser page, f32 accumulation against an f64 reference for an
+  honest max_err, plus the timing/mflops envelope; unknown or heavyweight ops
+  are refused instead of posting a bogus `ok`
+- live on 127.0.0.1:9999: joined as peer #46, 2 work rounds, both idle - the
+  hub routes to proven peers first, which is the documented routing reality
+- `cargo test --workspace`: **186 passed / 0 failed**; clippy clean
+- board ticket FE-1 `t-1796877074538834200` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

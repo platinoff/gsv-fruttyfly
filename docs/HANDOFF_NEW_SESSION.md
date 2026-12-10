@@ -10,8 +10,8 @@
 | Тікети | FF-0…FF-8 · FF-11…FF-17 **done** · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **178 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~80-100 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto/slider/load live · CLI checkpoint/watch smoke |
-| Ratio | Rust 95.1% коду (`.rs` / `.rs+.js+.json`) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **186 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~80-100 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto/slider/load/terminal live · CLI checkpoint/watch/worker smoke |
+| Ratio | Rust 95.3% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
 | Стан | усі FF-тікети FF-0…FF-8, FF-11…FF-17 закрито; лишились owner-gated FF-9/FF-10 |
 
@@ -93,6 +93,11 @@
   allowlist (`cargo check -p fruttyfly-core`, `cargo --version`,
   `rustc --version`) у дереві продукту, логує хвіст у консоль і підкріплює
   `console-log` affordance результатом; у лабі - кнопка Sandbox check.
+- **FE-1 worker loop**: `mesh --join --work N` - муха-пір полить хаб, виконує
+  отриманий probe-таск локально (`matmul64` з f32/f64 звіркою) і постить
+  результат через `/api/wgpu/task/result`; невідомі/важкі op - відмова, а не
+  фальшивий `ok`. Живцем: peer #46, 2 раунди idle (хаб маршрутизує до вже
+  доведених пірів - задокументована реальність routing-у).
 
 ## Наступні кроки (у порядку)
 

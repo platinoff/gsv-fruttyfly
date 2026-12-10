@@ -64,6 +64,9 @@ enum Command {
         /// Poll for tasks this many times after joining (each poll refreshes the lease).
         #[arg(long, default_value_t = 0)]
         polls: u32,
+        /// Worker rounds: poll and execute probe tasks as this peer (0 = off).
+        #[arg(long, default_value_t = 0)]
+        work: u32,
         /// Seconds between polls.
         #[arg(long, default_value_t = 15)]
         interval_secs: u64,
@@ -210,8 +213,9 @@ async fn run(cli: Cli) -> Result<(), String> {
             json,
             join,
             polls,
+            work,
             interval_secs,
-        } => mesh(&cli.hub, json, join, polls, interval_secs),
+        } => mesh(&cli.hub, json, join, polls, work, interval_secs),
         Command::MeshCompute {
             shards,
             warmup_ticks,
@@ -334,9 +338,16 @@ fn train(seed: u64, episodes: u32, ticks: u64, json: bool) -> Result<(), String>
     Ok(())
 }
 
-fn mesh(hub: &str, json: bool, join: bool, polls: u32, interval_secs: u64) -> Result<(), String> {
-    if polls > 0 && !join {
-        return Err("--polls needs --join (a poll refreshes the joined peer lease)".into());
+fn mesh(
+    hub: &str,
+    json: bool,
+    join: bool,
+    polls: u32,
+    work: u32,
+    interval_secs: u64,
+) -> Result<(), String> {
+    if (polls > 0 || work > 0) && !join {
+        return Err("--polls/--work need --join (a poll refreshes the joined peer lease)".into());
     }
     let mut client = HubClient::new(UreqTransport::new(hub.to_string()));
     let joined = if join {
@@ -355,7 +366,7 @@ fn mesh(hub: &str, json: bool, join: bool, polls: u32, interval_secs: u64) -> Re
     };
     let mesh = client.mesh()?;
     let mut poll_stats = None;
-    if polls > 0 {
+    if polls > 0 || work > 0 {
         let mut stats = fruttyfly_hub::PollStats::default();
         for i in 0..polls {
             match client.poll_round(&mut stats) {
@@ -372,6 +383,47 @@ fn mesh(hub: &str, json: bool, join: bool, polls: u32, interval_secs: u64) -> Re
             }
             if i + 1 < polls && interval_secs > 0 {
                 std::thread::sleep(std::time::Duration::from_secs(interval_secs));
+            }
+        }
+        if work > 0 {
+            let peer_id = joined.ok_or("--work needs --join")?;
+            for i in 0..work {
+                match client.poll_round(&mut stats) {
+                    Some(task) => {
+                        let op = task.get("op").and_then(|v| v.as_str()).unwrap_or("?");
+                        let task_id = task.get("task_id").and_then(|v| v.as_str()).unwrap_or("?");
+                        match fruttyfly_hub::probe_result(&task, peer_id) {
+                            Ok(body) => match client.post_result(&body) {
+                                Ok(v) => println!(
+                                    "work {}/{}: ran {op} {task_id} -> hub ok {}",
+                                    i + 1,
+                                    work,
+                                    v.get("ok").and_then(|b| b.as_bool()).unwrap_or(false)
+                                ),
+                                Err(e) => println!(
+                                    "work {}/{}: ran {op} {task_id} but post failed: {e}",
+                                    i + 1,
+                                    work
+                                ),
+                            },
+                            Err(e) => {
+                                println!("work {}/{}: skipped {op} {task_id}: {e}", i + 1, work)
+                            }
+                        }
+                    }
+                    None => println!(
+                        "work {}/{}: idle - {}",
+                        i + 1,
+                        work,
+                        stats
+                            .last_error
+                            .as_deref()
+                            .unwrap_or("no task for this peer")
+                    ),
+                }
+                if i + 1 < work && interval_secs > 0 {
+                    std::thread::sleep(std::time::Duration::from_secs(interval_secs));
+                }
             }
         }
         if !json {
@@ -928,6 +980,7 @@ mod tests {
                 json: true,
                 join: false,
                 polls: 0,
+                work: 0,
                 interval_secs: 15
             }
         ));
@@ -951,6 +1004,7 @@ mod tests {
                 json: false,
                 join: true,
                 polls: 2,
+                work: 0,
                 interval_secs: 1
             }
         ));

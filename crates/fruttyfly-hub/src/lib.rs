@@ -9,11 +9,13 @@
 
 pub mod client;
 pub mod ops;
+pub mod probe;
 pub mod transport;
 
 pub use client::{
     CapabilityRow, GroupResults, HubClient, MeshSummary, PeerRow, PollStats, ShardResult, SysLoad,
 };
+pub use probe::{op_flops, probe_result};
 pub use transport::{HubTransport, UreqTransport};
 
 /// Default hub address on this box.
