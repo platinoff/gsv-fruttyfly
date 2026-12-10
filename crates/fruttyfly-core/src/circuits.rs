@@ -69,6 +69,12 @@ pub fn population_params(role: &str) -> LifParams {
             // Output stage: highly excitable so a sparse KC burst registers.
             v_threshold: 0.3,
             tau_m_ms: 30.0,
+            // FF-11: spike-frequency adaptation keeps a persistently driven
+            // MBON from locking high - the threshold rises per spike and
+            // decays with a ~20-step time constant.
+            adapt_inc: 0.05,
+            adapt_decay: 0.95,
+            adapt_max: 0.4,
             ..LifParams::default()
         },
         "motor" => LifParams {
@@ -85,6 +91,11 @@ pub fn population_params(role: &str) -> LifParams {
             // The single giant inhibitory cell must answer any MB burst, so it
             // is the most excitable neuron in the circuit.
             v_threshold: 0.8,
+            // FF-11: adaptation replaces the pure fixed threshold - the giant
+            // cell self-limits instead of needing a hand-tuned ceiling.
+            adapt_inc: 0.05,
+            adapt_decay: 0.95,
+            adapt_max: 0.4,
             ..LifParams::default()
         },
         "compass" => LifParams {
@@ -579,6 +590,18 @@ mod tests {
         }
         assert!(kc > 0, "no Kenyon spikes");
         assert!(mbon > 0, "no MBON spikes despite KC activity");
+    }
+
+    #[test]
+    fn hand_tuned_populations_carry_adaptation() {
+        for role in ["mbon", "inhibitory-giant"] {
+            let p = population_params(role);
+            assert!(p.adapt_inc > 0.0, "{role}: no adaptation");
+            assert!(p.adapt_decay < 1.0, "{role}: adaptation never decays");
+            assert!(p.adapt_max > p.adapt_inc, "{role}: cap below one spike");
+        }
+        // Kenyon cells keep the plain LIF: the k-WTA already normalises them.
+        assert_eq!(population_params("kenyon").adapt_inc, 0.0);
     }
 
     #[test]

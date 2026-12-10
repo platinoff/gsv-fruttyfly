@@ -155,6 +155,22 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **163 passed / 0 failed**; clippy clean
 - board ticket FF-8 `t-1796862186497497600` closed `done`
 
+## FF-11 evidence (done 2026-12-09)
+
+- spike-frequency adaptation in the LIF neuron: `adapt_inc` / `adapt_decay`
+  / `adapt_max` params plus `LifState.adapt`, serde-defaulted so old
+  connectome/checkpoint JSON keeps its behaviour; enabled on MBON and APL and
+  documented in `population_params`
+- `apply` / `apply_compartments` now return `Result<usize, String>`: a
+  weight, eligibility or dopamine shape mismatch is an explicit error, never
+  a silent 0; the organism's by-construction shapes use `expect`
+- shape property tests: 1x1, 64x8, 8x64, 0x3, 3x0; bad weights and bad
+  dopamine rejected; old JSON without the adaptation fields parses
+- measured: adaptation bounds tonic firing in the neuron test; learn-bench
+  drift 0.0032 -> 0.0028 with the same reward (still "no clear effect")
+- `cargo test --workspace`: **169 passed / 0 failed**; clippy clean
+- board ticket FF-11 `t-1796866765545345900` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

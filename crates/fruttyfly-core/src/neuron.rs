@@ -2,8 +2,17 @@
 //! scaffold. More biological detail (adaptive threshold, conductance-based
 //! synapses) is a later band; the LIF keeps the mesh math honest and mapable
 //! onto the hub's matvec/matmul primitives.
+//!
+//! FF-11 adds spike-frequency adaptation (SFA): every spike raises the
+//! effective threshold, which decays exponentially. With the adaptation
+//! fields at their defaults (`0`, `1`, `0`) the neuron is the exact same LIF
+//! as before, so old connectome/checkpoint JSON keeps its behaviour.
 
 use serde::{Deserialize, Serialize};
+
+fn adapt_decay_default() -> f32 {
+    1.0
+}
 
 /// Membrane and timing parameters of one LIF neuron.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -18,6 +27,15 @@ pub struct LifParams {
     pub v_reset: f32,
     /// Absolute refractory period (ms).
     pub refractory_ms: f32,
+    /// Threshold increase per spike (0 = no adaptation).
+    #[serde(default)]
+    pub adapt_inc: f32,
+    /// Per-step decay of the threshold increase (1 = never decays).
+    #[serde(default = "adapt_decay_default")]
+    pub adapt_decay: f32,
+    /// Cap on the threshold increase.
+    #[serde(default)]
+    pub adapt_max: f32,
 }
 
 impl Default for LifParams {
@@ -28,6 +46,9 @@ impl Default for LifParams {
             v_threshold: 1.0,
             v_reset: 0.0,
             refractory_ms: 2.0,
+            adapt_inc: 0.0,
+            adapt_decay: 1.0,
+            adapt_max: 0.0,
         }
     }
 }
@@ -39,12 +60,18 @@ pub struct LifState {
     pub v: f32,
     /// Remaining refractory time (ms).
     pub refractory_left_ms: f32,
+    /// Current threshold increase from spike-frequency adaptation.
+    #[serde(default)]
+    pub adapt: f32,
 }
 
 /// Advance one neuron by `dt_ms` given an external synaptic current.
 ///
 /// Returns `true` when the neuron emitted a spike in this step.
 pub fn step(params: &LifParams, state: &mut LifState, input: f32, dt_ms: f32) -> bool {
+    let adapt_max = params.adapt_max.max(0.0);
+    // Adaptation decays every step, spiking or not.
+    state.adapt = (state.adapt * params.adapt_decay).clamp(0.0, adapt_max);
     if state.refractory_left_ms > 0.0 {
         state.refractory_left_ms = (state.refractory_left_ms - dt_ms).max(0.0);
         state.v = params.v_reset;
@@ -53,9 +80,10 @@ pub fn step(params: &LifParams, state: &mut LifState, input: f32, dt_ms: f32) ->
     let dt = dt_ms.max(0.0);
     let leak = dt / params.tau_m_ms.max(1e-3);
     state.v += (params.v_rest - state.v + input) * leak;
-    if state.v >= params.v_threshold {
+    if state.v >= params.v_threshold + state.adapt {
         state.v = params.v_reset;
         state.refractory_left_ms = params.refractory_ms;
+        state.adapt = (state.adapt + params.adapt_inc).min(adapt_max);
         true
     } else {
         false
@@ -128,5 +156,57 @@ mod tests {
         assert!(step(&p, &mut s, 10.0, 1.0));
         assert_eq!(s.v, p.v_reset);
         assert_eq!(s.refractory_left_ms, p.refractory_ms);
+    }
+
+    #[test]
+    fn adaptation_bounds_tonic_firing() {
+        let p = LifParams {
+            adapt_inc: 0.2,
+            adapt_decay: 0.9,
+            adapt_max: 1.0,
+            ..LifParams::default()
+        };
+        let mut s = LifState::default();
+        let mut adapted = 0;
+        for _ in 0..1000 {
+            if step(&p, &mut s, 5.0, 1.0) {
+                adapted += 1;
+            }
+        }
+        let p0 = LifParams::default();
+        let mut s0 = LifState::default();
+        let mut raw = 0;
+        for _ in 0..1000 {
+            if step(&p0, &mut s0, 5.0, 1.0) {
+                raw += 1;
+            }
+        }
+        assert!(adapted > 0, "adaptation must not silence the neuron");
+        assert!(
+            adapted < raw,
+            "adapted {adapted} spikes vs raw {raw}: no rate reduction"
+        );
+        assert!(s.adapt <= p.adapt_max);
+    }
+
+    #[test]
+    fn default_params_have_no_adaptation() {
+        let p = LifParams::default();
+        let mut s = LifState::default();
+        for _ in 0..100 {
+            step(&p, &mut s, 2.0, 1.0);
+        }
+        assert_eq!(s.adapt, 0.0);
+    }
+
+    #[test]
+    fn old_json_without_adaptation_fields_still_parses() {
+        let p: LifParams = serde_json::from_str(
+            r#"{"tau_m_ms":20.0,"v_rest":0.0,"v_threshold":1.0,"v_reset":0.0,"refractory_ms":2.0}"#,
+        )
+        .unwrap();
+        assert_eq!(p, LifParams::default());
+        let s: LifState = serde_json::from_str(r#"{"v":0.5,"refractory_left_ms":0.0}"#).unwrap();
+        assert_eq!(s.adapt, 0.0);
     }
 }

@@ -156,15 +156,18 @@ are alive; the slab lane itself works regardless (numbers in §7).
 
 | Metric | Value |
 |---|---|
-| Organism tick | **55.4 us/tick** |
-| Throughput | **18,054 ticks/s** |
-| 5000 ticks | 0.277 s |
+| Organism tick | **94.9 us/tick** (2026-12-09) |
+| Throughput | **10,535 ticks/s** |
+| 5000 ticks | 0.475 s |
 
+The number is dominated by box load, not by the model: the same binary
+measured 55.4 us/tick on 2026-12-08 and ~96 us/tick with FF-11 stashed on
+2026-12-09. Treat it as an order of magnitude, not a benchmark.
 A tick is one brain step (105 LIF neurons, ~250 synapses, k-WTA) plus one
 body/world step and the three-factor update. Release builds are faster; FF-3
 should record both before any performance claim. The point of the number is
 the order of magnitude: a full fly-second (100 ticks at 10 ms body steps)
-costs ~5.5 ms of CPU in debug, so thousands of flies could run on one hub.
+costs ~5-10 ms of CPU in debug, so thousands of flies could run on one hub.
 
 ### Learning vs frozen control
 
@@ -172,11 +175,11 @@ costs ~5.5 ms of CPU in debug, so thousands of flies could run on one hub.
 
 | Arm | Reward | Meals | Weight drift |
 |---|---|---|---|
-| learning | 0.200 | 4 | 0.0032 |
+| learning | 0.200 | 4 | 0.0028 |
 | frozen control | 0.200 | 4 | 0.0000 |
 
 Verdict: **no clear effect** at this scale. Plasticity demonstrably changes
-the weights (drift 0.0032 vs 0), but does not yet improve foraging within
+the weights (drift 0.0028 vs 0), but does not yet improve foraging within
 3000 ticks. Reported as-is; FF-3 owns the longer/varied benchmark and a
 learning-rate sweep. No claim beyond these numbers.
 
@@ -217,7 +220,7 @@ Two facts are reported as-is:
    catches up but never leads.
 2. **The learning and frozen arms are identical in every reported field**
    (reward, meals, per-episode curve) across all densities and both horizons.
-   Plasticity moves the weights (`learn-bench` drift 0.0032 vs 0) but changes
+   Plasticity moves the weights (`learn-bench` drift 0.0028 vs 0) but changes
    no measurable behaviour in 15 000 simulated ticks.
 
 Honest reading: within this model the fly explores more slowly than a random
@@ -285,7 +288,10 @@ PyTorch dependency (GSV format rules).
 - **Adopted:** measured currents/potentials instead of guessing, tuned
   MBON/APL thresholds and time constants, raised KC→MBON convergence 8→12.
 - **Follow-up:** a homeostatic threshold term (spike-frequency adaptation)
-  would remove the hand tuning - tracked as FF-11.
+  would remove the hand tuning - tracked as FF-11. **FF-11 (2026-12-09):**
+  implemented as SFA (`adapt_inc` / `adapt_decay` / `adapt_max`) on the MBON
+  and APL populations; base thresholds stay documented in
+  `population_params`.
 
 ### 8.2 Silent shape mismatch (learning no-op)
 

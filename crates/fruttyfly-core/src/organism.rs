@@ -148,7 +148,8 @@ impl Organism {
             self.dopamine_compartments = compartment_dopamine(dopamine, &self.brain.mbon_spikes);
             let changed = self
                 .rule
-                .apply_compartments(&self.dopamine_compartments, &mut self.brain.kc_mbon);
+                .apply_compartments(&self.dopamine_compartments, &mut self.brain.kc_mbon)
+                .expect("KC->MBON shapes are fixed by construction");
             self.brain.sync_plastic();
             changed
         } else {

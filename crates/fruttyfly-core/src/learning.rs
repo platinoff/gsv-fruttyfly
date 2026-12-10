@@ -106,8 +106,9 @@ impl ThreeFactorRule {
     /// Apply the third factor with one dopamine value for every compartment:
     /// `dw = eta * dopamine * eligibility`.
     ///
-    /// Returns how many weights actually changed.
-    pub fn apply(&mut self, dopamine: f32, weights: &mut [f32]) -> usize {
+    /// Returns how many weights actually changed, or a shape error - a
+    /// mismatch must never be a silent no-op.
+    pub fn apply(&mut self, dopamine: f32, weights: &mut [f32]) -> Result<usize, String> {
         let da = vec![dopamine; self.n_post];
         self.apply_compartments(&da, weights)
     }
@@ -116,10 +117,28 @@ impl ThreeFactorRule {
     /// `dw[j,i] = eta * dopamine[j] * eligibility[j,i]`.
     ///
     /// This is the mushroom-body shape: DANs deliver dopamine locally to
-    /// MBON compartments, not uniformly over the whole lobe.
-    pub fn apply_compartments(&mut self, dopamine: &[f32], weights: &mut [f32]) -> usize {
+    /// MBON compartments, not uniformly over the whole lobe. Shape mismatches
+    /// are errors, never a silent zero.
+    pub fn apply_compartments(
+        &mut self,
+        dopamine: &[f32],
+        weights: &mut [f32],
+    ) -> Result<usize, String> {
         if weights.len() != self.eligibility.len() {
-            return 0;
+            return Err(format!(
+                "plasticity weights: expected {} ({}x{}), got {}",
+                self.eligibility.len(),
+                self.n_post,
+                self.n_pre,
+                weights.len()
+            ));
+        }
+        if dopamine.len() != self.n_post {
+            return Err(format!(
+                "dopamine compartments: expected {}, got {}",
+                self.n_post,
+                dopamine.len()
+            ));
         }
         let mut changed = 0;
         for j in 0..self.n_post {
@@ -137,7 +156,7 @@ impl ThreeFactorRule {
                 }
             }
         }
-        changed
+        Ok(changed)
     }
 }
 
@@ -340,7 +359,7 @@ mod tests {
         let mut rule = ThreeFactorRule::new(2, 2);
         let mut w = vec![0.5f32; 4];
         rule.observe(&[true, false], &[true, false]);
-        let changed = rule.apply(1.0, &mut w);
+        let changed = rule.apply(1.0, &mut w).unwrap();
         assert!(changed >= 1);
         assert!(w[0] > 0.5, "w0={}", w[0]);
         assert_eq!(w[1], 0.5, "inactive post row must not change");
@@ -351,7 +370,7 @@ mod tests {
         let mut rule = ThreeFactorRule::new(1, 1);
         let mut w = vec![0.5f32];
         rule.observe(&[true], &[true]);
-        rule.apply(-1.0, &mut w);
+        rule.apply(-1.0, &mut w).unwrap();
         assert!(w[0] < 0.5);
     }
 
@@ -360,7 +379,7 @@ mod tests {
         let mut rule = ThreeFactorRule::new(1, 1);
         let mut w = vec![0.5f32];
         rule.observe(&[true], &[true]);
-        assert_eq!(rule.apply(0.0, &mut w), 0);
+        assert_eq!(rule.apply(0.0, &mut w).unwrap(), 0);
         assert_eq!(w[0], 0.5);
     }
 
@@ -371,12 +390,12 @@ mod tests {
         let mut w = vec![1.0f32];
         for _ in 0..100 {
             rule.observe(&[true], &[true]);
-            rule.apply(1.0, &mut w);
+            rule.apply(1.0, &mut w).unwrap();
         }
         assert!(w[0] <= rule.w_max);
         for _ in 0..100 {
             rule.observe(&[true], &[true]);
-            rule.apply(-1.0, &mut w);
+            rule.apply(-1.0, &mut w).unwrap();
         }
         assert!(w[0] >= rule.w_min);
     }
@@ -395,11 +414,33 @@ mod tests {
     }
 
     #[test]
-    fn wrong_weight_len_is_ignored() {
+    fn wrong_weight_len_is_an_error() {
         let mut rule = ThreeFactorRule::new(2, 2);
         let mut w = vec![0.5f32; 3];
         rule.observe(&[true, true], &[true, true]);
-        assert_eq!(rule.apply(1.0, &mut w), 0);
+        let err = rule.apply(1.0, &mut w).unwrap_err();
+        assert!(err.contains("expected 4"), "{err}");
+        assert_eq!(w, vec![0.5f32; 3], "a bad shape must not touch the weights");
+    }
+
+    #[test]
+    fn wrong_dopamine_len_is_an_error() {
+        let mut rule = ThreeFactorRule::new(2, 2);
+        let mut w = vec![0.5f32; 4];
+        rule.observe(&[true, true], &[true, true]);
+        let err = rule.apply_compartments(&[1.0], &mut w).unwrap_err();
+        assert!(err.contains("dopamine"), "{err}");
+    }
+
+    #[test]
+    fn shapes_hold_for_every_population_size() {
+        for (pre, post) in [(1usize, 1usize), (64, 8), (8, 64), (0, 3), (3, 0)] {
+            let mut rule = ThreeFactorRule::new(pre, post);
+            let mut w = vec![1.0f32; pre * post];
+            let da = vec![1.0f32; post];
+            assert_eq!(rule.apply_compartments(&da, &mut w), Ok(0));
+            assert_eq!(rule.weight_count(), pre * post);
+        }
     }
 
     #[test]
@@ -494,7 +535,7 @@ mod tests {
         let mut rule = ThreeFactorRule::new(1, 2);
         let mut w = vec![0.5f32, 0.5];
         rule.observe(&[true], &[true, true]);
-        let changed = rule.apply_compartments(&[1.0, 0.0], &mut w);
+        let changed = rule.apply_compartments(&[1.0, 0.0], &mut w).unwrap();
         assert_eq!(changed, 1);
         assert!(w[0] > 0.5);
         assert_eq!(w[1], 0.5);
