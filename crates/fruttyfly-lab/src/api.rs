@@ -38,6 +38,7 @@ pub fn router(lab: SharedLab) -> Router {
         .route("/api/lab/affordance", post(api_affordance))
         .route("/api/lab/auto", post(api_auto))
         .route("/api/lab/terminal", post(api_terminal))
+        .route("/api/lab/coding", post(api_coding))
         .route("/api/lab/reset", post(api_reset))
         .route_layer(middleware::from_fn_with_state(lab.clone(), require_token));
     Router::new()
@@ -344,6 +345,71 @@ async fn api_terminal(State(lab): State<SharedLab>, Json(req): Json<TerminalReq>
         Ok(mut l) => Json(l.terminal_result(&cmd, ok, &tail)),
         Err(e) => Json(json!({ "ok": false, "error": e })),
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct CodingReq {
+    rounds: Option<u32>,
+}
+
+/// Coding rounds: the fly's policy picks a symbolic patch, the real sandbox
+/// tests run, and the outcome pays the arm. The brain is a policy, not a code
+/// generator - it learns which patch passes, not how to write one.
+async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) -> Json<Value> {
+    let rounds = req.rounds.unwrap_or(5).clamp(1, 20);
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fly-sandbox");
+    let mut out = Vec::new();
+    for _ in 0..rounds {
+        let action = match LabState::lock(&lab) {
+            Ok(mut l) => {
+                let org = &mut l.organism;
+                org.policy.choose(&mut org.rng).index()
+            }
+            Err(e) => return Json(json!({ "ok": false, "error": e })),
+        };
+        let run_dir = dir.clone();
+        let run = tokio::task::spawn_blocking(move || {
+            crate::sandbox::write_project(&run_dir, action)
+                .map_err(|e| format!("write sandbox: {e}"))?;
+            crate::sandbox::run_tests(&run_dir)
+        })
+        .await;
+        let (passed, tail) = match run {
+            Ok(Ok(v)) => v,
+            Ok(Err(e)) => return Json(json!({ "ok": false, "error": e })),
+            Err(e) => return Json(json!({ "ok": false, "error": format!("join: {e}") })),
+        };
+        let reward = if passed { 1.0 } else { -0.5 };
+        let name = crate::sandbox::ACTIONS.get(action).copied().unwrap_or("?");
+        if let Ok(mut l) = LabState::lock(&lab) {
+            if let Some(a) = fruttyfly_core::Affordance::from_index(action) {
+                l.organism.policy.reinforce(a, reward);
+            }
+            l.log(
+                "code",
+                format!(
+                    "round {}: {name} -> {} ({reward:+.1})",
+                    out.len() + 1,
+                    if passed { "tests pass" } else { "tests fail" }
+                ),
+            );
+        }
+        out.push(json!({ "action": name, "passed": passed, "reward": reward, "tail": tail }));
+    }
+    let policy = match LabState::lock(&lab) {
+        Ok(l) => fruttyfly_core::Affordance::ALL
+            .iter()
+            .map(|a| {
+                json!({
+                    "affordance": a.as_str(),
+                    "value": l.organism.policy.value(*a),
+                    "count": l.organism.policy.count(*a),
+                })
+            })
+            .collect::<Vec<_>>(),
+        Err(_) => Vec::new(),
+    };
+    Json(json!({ "ok": true, "rounds": out, "policy": policy }))
 }
 
 #[derive(Debug, Deserialize)]

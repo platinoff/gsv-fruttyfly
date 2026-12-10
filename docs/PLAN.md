@@ -281,6 +281,20 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **186 passed / 0 failed**; clippy clean
 - board ticket FE-1 `t-1796877074538834200` closed `done`
 
+## FE-3 evidence (done 2026-12-10)
+
+- coding loop: `POST /api/lab/coding {rounds}` - the fly's five-arm
+  affordance policy picks a symbolic patch for a one-function Rust crate
+  written under `target/fly-sandbox` (own workspace), the real `cargo test`
+  runs and the outcome pays the arm (+1 pass / -0.5 fail)
+- live, 6 rounds: mesh-compute pass, the other four arms fail, then
+  mesh-compute again - best arm mesh-compute v 1.00, i.e. the bandit learned
+  which patch passes the tests
+- honest scope: the brain is a five-arm policy, not a code generator; it
+  learned the arm, not how to invent the patch
+- `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
+- board ticket FE-3 `t-1796877074718733800` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

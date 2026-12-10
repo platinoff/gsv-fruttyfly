@@ -323,6 +323,13 @@ $("btn-term").onclick = async () => {
   say(v.ok ? `sandbox ok - ${v.cmd}` : `sandbox failed - ${(v.tail || v.error || "").split("\n").pop()}`);
   await refreshState(); await refreshConsole();
 };
+$("btn-code").onclick = async () => {
+  const v = await postJson("/api/lab/coding", { rounds: 6 });
+  const last = (v.rounds || []).slice(-1)[0] || {};
+  const best = (v.policy || []).slice().sort((a, b) => b.value - a.value)[0] || {};
+  say(`coding: ${(v.rounds || []).length} rounds - last ${last.action || "-"} ${last.passed ? "PASS" : "FAIL"} - best ${best.affordance || "-"} v ${fmt(best.value)}`);
+  await refreshState(); await refreshConsole();
+};
 $("btn-reset").onclick = async () => {
   state.trail = [];
   state.consoleCursor = 0;

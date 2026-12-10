@@ -4,6 +4,7 @@
 //! HTML/JS glue that polls JSON - no JS framework, no npm.
 
 pub mod api;
+pub mod sandbox;
 pub mod state;
 
 pub use api::router;
