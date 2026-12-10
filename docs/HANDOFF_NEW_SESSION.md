@@ -5,15 +5,15 @@
 | Що | Значення |
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
-| Версія | `0.1.0` (FF-6 web lab v2, 2026-12-09) |
-| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-6-коміти поверх (clean, без remote) |
-| Тікети | FF-0…FF-6 **done** · FF-7 · FF-8 · FF-11 · FF-12 open · FF-9/FF-10 owner-gated |
+| Версія | `0.1.0` (FF-7 wasm brain in the page, 2026-12-09) |
+| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-7-коміти поверх (clean, без remote) |
+| Тікети | FF-0…FF-7 **done** · FF-8 · FF-11 · FF-12 open · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **158 тестів** ✓ · `cargo xtask wasm` ✓ · bench 55.4 µs/тік (debug) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token live |
-| Ratio | Rust 95.7% коду (`.rs` / `.rs+.js+.json`) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **160 тестів** ✓ · `cargo xtask wasm` ✓ · bench 55.4 µs/тік (debug) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm live |
+| Ratio | Rust 95.4% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | FF-0…FF-6 закрито; наступний бенд - FF-7 (wasm у сторінці) |
+| Стан | FF-0…FF-7 закрито; наступний бенд - FF-8 (CLI polish) |
 
 ## Що вже є
 
@@ -56,13 +56,17 @@
   polling), spike-raster canvas (`/api/lab/raster`), клікабельні affordance-
   контролі (`/api/lab/affordance`), опційний LAN-токен на `/api/*` (авто при
   `--allow-lan`, `--token` вручну).
+- **FF-7 wasm brain у сторінці**: лаб віддає `fruttyfly_wasm.wasm`
+  (`application/wasm`, 404 → fail-open на серверний мозок), сторінка
+  інстанціює його через raw ABI, крокує локально і читає стан через
+  `ff_state_json`; «Sync to server» швидко доганяє серверний тік (детермінізм
+  seed+ticks), «Verify +50» порівнює wasm і сервер після 50 тіків.
 
 ## Наступні кроки (у порядку)
 
-1. **FF-7** wasm brain у сторінці (клієнтський крок + синхронізація з сервером).
-2. **FF-8** CLI polish (checkpoint save/load, fly --watch, JSON, exit codes).
-3. **FF-11** (homeostatic excitability) + **FF-12** (MBON→motor influence).
-4. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
+1. **FF-8** CLI polish (checkpoint save/load, fly --watch, JSON, exit codes).
+2. **FF-11** (homeostatic excitability) + **FF-12** (MBON→motor influence).
+3. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
 
 ## Важливо
 

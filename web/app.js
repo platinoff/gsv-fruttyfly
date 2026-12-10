@@ -1,22 +1,18 @@
 // Fruttyfly Lab glue: poll JSON from the Rust lab, draw, post commands.
 // No framework, no build step - the wasm brain build is served separately.
 "use strict";
-
 const $ = (id) => document.getElementById(id);
 const state = { last: null, consoleCursor: 0, trail: [], sseOpen: false };
 const TOKEN = new URLSearchParams(location.search).get("token");
-
 function withToken(url) {
   if (!TOKEN) return url;
   return url + (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(TOKEN);
 }
-
 async function getJson(url) {
   const res = await fetch(withToken(url), { cache: "no-store" });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return res.json();
 }
-
 async function postJson(url, body) {
   const res = await fetch(withToken(url), {
     method: "POST",
@@ -26,20 +22,16 @@ async function postJson(url, body) {
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return res.json();
 }
-
 function fmt(v, digits = 2) {
   return typeof v === "number" && isFinite(v) ? v.toFixed(digits) : "-";
 }
-
 // --- arena ---------------------------------------------------------------
-
 function drawArena(s) {
   const c = $("arena");
   const g = c.getContext("2d");
   const w = c.width, h = c.height;
   g.clearRect(0, 0, w, h);
   const toPx = (x, y) => [((x + 1) / 2) * w, ((1 - y) / 2) * h];
-
   // grid
   g.strokeStyle = "#0f1730";
   g.lineWidth = 1;
@@ -48,7 +40,6 @@ function drawArena(s) {
     g.beginPath(); g.moveTo(p, 0); g.lineTo(p, h); g.stroke();
     g.beginPath(); g.moveTo(0, p); g.lineTo(w, p); g.stroke();
   }
-
   // food
   for (const f of s.world.food) {
     const [x, y] = toPx(f.x, f.y);
@@ -61,7 +52,6 @@ function drawArena(s) {
     g.fillStyle = "#22c55e";
     g.beginPath(); g.arc(x, y, r * 0.5, 0, Math.PI * 2); g.fill();
   }
-
   // trail
   const [fx, fy] = toPx(s.fly.x, s.fly.y);
   state.trail.push([fx, fy]);
@@ -71,7 +61,6 @@ function drawArena(s) {
   g.beginPath();
   state.trail.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
   g.stroke();
-
   // fly
   g.save();
   g.translate(fx, fy);
@@ -81,13 +70,11 @@ function drawArena(s) {
   g.fillStyle = "#6d5ae0";
   g.beginPath(); g.arc(0, 0, 3, 0, Math.PI * 2); g.fill();
   g.restore();
-
   // energy ring
   g.strokeStyle = s.fly.energy > 0.3 ? "#22c55e" : "#f59e0b";
   g.lineWidth = 3;
   g.beginPath(); g.arc(fx, fy, 14, 0, Math.PI * 2 * Math.max(0, s.fly.energy)); g.stroke();
 }
-
 function drawCurve(s) {
   const c = $("curve");
   const g = c.getContext("2d");
@@ -109,14 +96,11 @@ function drawCurve(s) {
   g.font = "10px monospace";
   g.fillText(`max ${max.toFixed(3)}`, 6, 12);
 }
-
 // --- spike raster --------------------------------------------------------
-
 const GROUP_COLORS = {
   sensory: "#38bdf8", kenyon: "#6d5ae0", mbon: "#22c55e", dan: "#f59e0b",
   apl: "#ef4444", heading: "#f472b6", motor: "#d8e2f0",
 };
-
 function drawRaster(r) {
   const c = $("raster");
   const g = c.getContext("2d");
@@ -143,16 +127,54 @@ function drawRaster(r) {
     }
   });
 }
-
+// --- wasm brain ----------------------------------------------------------
+const wasm = { exports: null, seed: null };
+const decoder = new TextDecoder();
+async function loadWasm() {
+  try {
+    const res = await fetch("/fruttyfly_wasm.wasm", { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status} - run cargo xtask wasm`);
+    const { instance } = await WebAssembly.instantiateStreaming(res, {});
+    wasm.exports = instance.exports;
+    $("wasm-status").textContent = "loaded";
+  } catch (e) {
+    $("wasm-status").textContent = `unavailable (${e.message}) - server brain only`;
+  }
+}
+function wasmInit(seed) {
+  if (!wasm.exports) return false;
+  wasm.exports.ff_init(seed >>> 0);
+  wasm.seed = seed;
+  return true;
+}
+// Step the wasm brain and read its state back through the raw ABI.
+function wasmStep(n) {
+  if (!wasm.exports) return null;
+  const last = wasm.exports.ff_step(n);
+  const ptr = wasm.exports.ff_state_json();
+  const len = wasm.exports.ff_state_len();
+  const text = decoder.decode(new Uint8Array(wasm.exports.memory.buffer, ptr, len));
+  return { last, state: JSON.parse(text) };
+}
+function renderWasm(r, s) {
+  if (!r || !r.state || !r.state.ok) return;
+  $("wasm-tick").textContent = r.state.tick;
+  $("wasm-meals").textContent = r.state.meals;
+  $("wasm-afford").textContent = r.state.affordance;
+  $("wasm-server").textContent = s ? s.tick : "-";
+  if (s) {
+    const dt = s.tick - r.state.tick;
+    const dp = Math.hypot(s.fly.x - r.state.x, s.fly.y - r.state.y);
+    $("wasm-verdict").textContent = `delta tick ${dt} - pos ${dp.toExponential(2)}`;
+  }
+}
 // --- panels --------------------------------------------------------------
-
 function renderState(s) {
   state.last = s;
   $("kpi-tick").textContent = s.tick;
   $("kpi-reward").textContent = fmt(s.stats.total_reward, 3);
   $("kpi-meals").textContent = s.stats.meals;
   $("kpi-hub").textContent = s.hub.replace(/^https?:\/\//, "");
-
   $("br-neurons").textContent = s.brain.neurons;
   $("br-edges").textContent = s.brain.edges;
   $("br-plastic").textContent = s.brain.plastic;
@@ -160,7 +182,6 @@ function renderState(s) {
   $("br-spikes").textContent = s.brain.spikes;
   $("br-da").textContent = fmt(s.learning.dopamine, 3);
   $("br-w").textContent = `${fmt(s.learning.kc_mbon_min)} .. ${fmt(s.learning.kc_mbon_max)} (mean ${fmt(s.learning.kc_mbon_mean)})`;
-
   const policy = $("policy");
   policy.innerHTML = "";
   for (const arm of s.policy.arms) {
@@ -177,11 +198,10 @@ function renderState(s) {
     policy.appendChild(row);
   }
   $("policy-eps").textContent = fmt(s.policy.epsilon, 3);
-
   drawArena(s);
   drawCurve(s);
+  if (wasm.exports && wasm.seed !== s.seed) wasmInit(s.seed);
 }
-
 async function refreshState() {
   try {
     renderState(await getJson("/api/lab/state"));
@@ -189,7 +209,6 @@ async function refreshState() {
     console.error(e);
   }
 }
-
 function appendConsole(line) {
   if (!line || typeof line.seq !== "number" || line.seq <= state.consoleCursor) return;
   state.consoleCursor = line.seq;
@@ -201,7 +220,6 @@ function appendConsole(line) {
   while (box.childNodes.length > 300) box.removeChild(box.firstChild);
   box.scrollTop = box.scrollHeight;
 }
-
 // SSE is the live path; the poll below is the fallback while the stream is down.
 function connectConsoleStream() {
   if (!window.EventSource) return;
@@ -212,7 +230,6 @@ function connectConsoleStream() {
   es.onopen = () => { state.sseOpen = true; };
   es.onerror = () => { state.sseOpen = false; };
 }
-
 async function refreshConsole() {
   if (state.sseOpen) return;
   try {
@@ -223,7 +240,6 @@ async function refreshConsole() {
     console.error(e);
   }
 }
-
 async function refreshRaster() {
   try {
     drawRaster(await getJson("/api/lab/raster?limit=120"));
@@ -231,7 +247,6 @@ async function refreshRaster() {
     console.error(e);
   }
 }
-
 async function refreshMesh() {
   try {
     const m = await getJson("/api/lab/mesh");
@@ -252,15 +267,12 @@ async function refreshMesh() {
     $("mesh").textContent = String(e);
   }
 }
-
 // --- controls ------------------------------------------------------------
-
 async function tick(n) {
   await postJson("/api/lab/tick", { steps: n });
   await refreshState();
   await refreshConsole();
 }
-
 $("btn-tick").onclick = () => tick(1);
 $("btn-tick50").onclick = () => tick(50);
 $("btn-train").onclick = async () => {
@@ -281,13 +293,27 @@ $("btn-reset").onclick = async () => {
   await refreshState();
   await refreshConsole();
 };
-
+$("btn-wasm50").onclick = () => renderWasm(wasmStep(50), state.last);
+$("btn-wasm-sync").onclick = async () => {
+  const s = state.last || (await getJson("/api/lab/state"));
+  wasmInit(s.seed);
+  // Same seed + same tick count = the same deterministic state.
+  renderWasm(wasmStep(s.tick), s);
+};
+$("btn-wasm-verify").onclick = async () => {
+  if (!state.last) return;
+  const r = wasmStep(50);
+  await postJson("/api/lab/tick", { steps: 50 });
+  const after = await getJson("/api/lab/state");
+  renderState(after);
+  renderWasm(r, after);
+};
 // --- loop ----------------------------------------------------------------
-
 refreshState();
 refreshConsole();
 refreshMesh();
 refreshRaster();
+loadWasm();
 connectConsoleStream();
 setInterval(refreshState, 1000);
 setInterval(refreshConsole, 1000);

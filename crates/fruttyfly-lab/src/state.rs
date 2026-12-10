@@ -39,6 +39,8 @@ pub struct LabState {
     pub seed: u64,
     /// When set, every `/api/*` call must carry it (header or `?token=`).
     pub token: Option<String>,
+    /// Built wasm brain served to the page (missing file = server brain only).
+    pub wasm_path: String,
     seq: u64,
     events: broadcast::Sender<ConsoleLine>,
 }
@@ -57,6 +59,7 @@ impl LabState {
             hub: fruttyfly_hub::DEFAULT_HUB.to_string(),
             seed,
             token: None,
+            wasm_path: "web/fruttyfly_wasm.wasm".to_string(),
             seq: 0,
             events,
         };

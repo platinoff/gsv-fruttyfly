@@ -131,4 +131,17 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&state_json_string()).unwrap();
         assert_eq!(v["ok"], false);
     }
+
+    #[test]
+    fn state_json_carries_policy_and_affordance() {
+        ff_init(9);
+        let _ = ff_step(20);
+        let v: serde_json::Value = serde_json::from_str(&state_json_string()).unwrap();
+        assert_eq!(v["ok"], true);
+        assert_eq!(v["tick"], 20);
+        assert!(v["affordance"].is_string());
+        assert!(v["kc_mbon_mean"].is_number());
+        assert_eq!(v["policy"].as_array().unwrap().len(), Affordance::ALL.len());
+        assert!(v["policy"][0]["value"].is_number());
+    }
 }

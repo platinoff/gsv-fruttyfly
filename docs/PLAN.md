@@ -126,6 +126,23 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **158 passed / 0 failed**; clippy clean
 - board ticket FF-6 `t-1796862186307051600` closed `done`
 
+## FF-7 evidence (done 2026-12-09)
+
+- the lab serves the built wasm brain (`GET /fruttyfly_wasm.wasm`,
+  `application/wasm`) from `web/fruttyfly_wasm.wasm`; a missing artifact is a
+  clear 404 and the page keeps working with the server brain (fail-open)
+- the page instantiates it (`WebAssembly.instantiateStreaming`, raw ABI, no
+  wasm-bindgen), steps client-side and reads state back through
+  `ff_state_json`/`ff_state_len`
+- server sync: "Sync to server" re-inits with the server seed and fast-forwards
+  to the server tick (same seed + same tick count = same deterministic state);
+  "Verify +50" steps the wasm and the server 50 ticks and compares tick/pos
+- ABI test: state JSON carries the policy arms, affordance and weight mean
+- live: served wasm bytes == `web/fruttyfly_wasm.wasm` (sha256 match,
+  197362 B, `application/wasm`); page 200
+- `cargo test --workspace`: **160 passed / 0 failed**; clippy clean
+- board ticket FF-7 `t-1796862186388736100` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

@@ -119,7 +119,7 @@ state.rs   LabState { organism, console ring, last report, hub, seed, token }
            console_since(seq) / subscribe() (broadcast for SSE)
            raster_json(limit) / snapshot()
 api.rs     router(lab) -> axum::Router
-           GET  /, /app.js, /health
+           GET  /, /app.js, /fruttyfly_wasm.wasm, /health
            GET  /api/lab/{state,console,console/stream,mesh,raster}
            POST /api/lab/{tick,train,stimulus,affordance,reset}
 lib.rs     serve(lab, SocketAddr)
@@ -200,7 +200,7 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 |---|---|---|
 | `fruttyfly-core` | 103 | RNG, LIF, connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule (Hebbian/STDP, compartments), bandit, body, world, organism determinism, exact checkpoints, learning + foraging benchmarks, dense matvec |
 | `fruttyfly-hub` | 24 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, poll loop, group result assembly, error propagation |
-| `fruttyfly-lab` | 18 | state ring, tick cap, snapshot shape, reset, stimulus, affordance control, raster, SSE broadcast, token gate, router endpoints |
-| `fruttyfly-wasm` | 4 | ABI before/after init, state buffer |
+| `fruttyfly-lab` | 19 | state ring, tick cap, snapshot shape, reset, stimulus, affordance control, raster, SSE broadcast, token gate, wasm file, router endpoints |
+| `fruttyfly-wasm` | 5 | ABI before/after init, state buffer, state JSON shape |
 | `fruttyfly-cli` | 9 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench, mesh join/polls, mesh-compute |
-| **total** | **158** | |
+| **total** | **160** | |

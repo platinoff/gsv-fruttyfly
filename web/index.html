@@ -96,6 +96,18 @@
       </div>
     </div>
     <div class="panel">
+      <h2>Wasm brain - client-side stepping</h2>
+      <div class="mono" style="font-size:12px">
+        wasm <b id="wasm-status">loading...</b> - tick <b id="wasm-tick">-</b> - meals <b id="wasm-meals">-</b> - afford <b id="wasm-afford">-</b><br>
+        server tick <b id="wasm-server">-</b> - <span id="wasm-verdict" class="muted">-</span>
+      </div>
+      <div class="row">
+        <button id="btn-wasm50">Wasm +50</button>
+        <button id="btn-wasm-sync">Sync to server</button>
+        <button id="btn-wasm-verify" class="good">Verify +50</button>
+      </div>
+    </div>
+    <div class="panel">
       <h2>GSV affordance policy</h2>
       <div id="policy"></div>
       <div class="muted mono" style="font-size:11px">click an arm to force + reinforce it - epsilon <span id="policy-eps">-</span> - sampled every 20 ticks</div>

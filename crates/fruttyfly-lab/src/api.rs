@@ -41,6 +41,7 @@ pub fn router(lab: SharedLab) -> Router {
     Router::new()
         .route("/", get(index))
         .route("/app.js", get(app_js))
+        .route("/fruttyfly_wasm.wasm", get(wasm_file))
         .route("/health", get(health))
         .merge(api)
         .with_state(lab)
@@ -94,6 +95,27 @@ async fn app_js() -> Response {
         include_str!("../../../web/app.js"),
     )
         .into_response()
+}
+
+/// The wasm brain built by `cargo xtask wasm`. Served from disk: the artifact
+/// is gitignored, so a fresh checkout gets a clear 404 and the page keeps
+/// working with the server brain (fail-open).
+async fn wasm_file(State(lab): State<SharedLab>) -> Response {
+    let path = match LabState::lock(&lab) {
+        Ok(l) => l.wasm_path.clone(),
+        Err(e) => return Json(json!({ "ok": false, "error": e })).into_response(),
+    };
+    match std::fs::read(&path) {
+        Ok(bytes) => ([("content-type", "application/wasm")], bytes).into_response(),
+        Err(e) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({
+                "ok": false,
+                "error": format!("wasm not built at {path}: {e} - run cargo xtask wasm"),
+            })),
+        )
+            .into_response(),
+    }
 }
 
 async fn health() -> Json<Value> {
@@ -483,5 +505,49 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(body_json(bad).await["ok"], false);
+    }
+
+    #[tokio::test]
+    async fn wasm_file_serves_the_artifact_or_404() {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/test-wasm.wasm");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"\0asm-test").unwrap();
+        let lab = LabState::shared(1);
+        LabState::lock(&lab).unwrap().wasm_path = path.to_string_lossy().to_string();
+        let app = router(lab);
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/fruttyfly_wasm.wasm")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(
+            res.headers().get("content-type").unwrap(),
+            "application/wasm"
+        );
+
+        let lab = LabState::shared(1);
+        LabState::lock(&lab).unwrap().wasm_path = path
+            .with_file_name("missing-wasm.wasm")
+            .to_string_lossy()
+            .to_string();
+        let app = router(lab);
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .uri("/fruttyfly_wasm.wasm")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        assert_eq!(body_json(res).await["ok"], false);
     }
 }
