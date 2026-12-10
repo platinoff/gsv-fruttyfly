@@ -20,7 +20,7 @@ use tokio_stream::StreamExt;
 
 use fruttyfly_hub::{HubClient, UreqTransport};
 
-use crate::state::{LabState, SharedLab};
+use crate::state::{LabState, MeshOutcome, MeshTick, SharedLab};
 
 /// The fly's populations, in group order (see `fruttyfly_core::circuits`).
 const FLY_POPULATIONS: [(&str, usize); 7] = [
@@ -42,7 +42,8 @@ pub fn router(lab: SharedLab) -> Router {
         .route("/api/lab/console", get(api_console))
         .route("/api/lab/console/stream", get(api_console_stream))
         .route("/api/lab/raster", get(api_raster))
-        .route("/api/lab/mesh", get(api_mesh))
+        .route("/api/lab/mesh", get(api_mesh).post(api_mesh_toggle))
+        .route("/api/lab/mesh/tick", post(api_mesh_tick))
         .route("/api/lab/tick", post(api_tick))
         .route("/api/lab/train", post(api_train))
         .route("/api/lab/stimulus", post(api_stimulus))
@@ -228,6 +229,47 @@ async fn api_mesh(State(lab): State<SharedLab>) -> Json<Value> {
             })).collect::<Vec<_>>(),
         })),
         Err(e) => Json(json!({ "ok": false, "hub": hub, "error": e })),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct MeshToggleReq {
+    enabled: Option<bool>,
+    budget_ms: Option<u64>,
+    shards: Option<usize>,
+    wait_secs: Option<u64>,
+}
+
+/// Mesh-brain knobs (MB-3): enable, latency budget, shards and group wait.
+async fn api_mesh_toggle(
+    State(lab): State<SharedLab>,
+    Json(req): Json<MeshToggleReq>,
+) -> Json<Value> {
+    match LabState::lock(&lab) {
+        Ok(mut l) => Json(l.mesh_toggle(req.enabled, req.budget_ms, req.shards, req.wait_secs)),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
+/// One mesh tick: prepare under the lock, run the hub round on the blocking
+/// pool, apply under the lock. Falls back to a local tick when the mesh brain
+/// is off/latched off or the round fails.
+async fn api_mesh_tick(State(lab): State<SharedLab>) -> Json<Value> {
+    let prepared = match LabState::lock(&lab) {
+        Ok(mut l) => l.mesh_prepare(),
+        Err(e) => return Json(json!({ "ok": false, "error": e })),
+    };
+    let round = match prepared {
+        MeshTick::Local(v) => return Json(v),
+        MeshTick::Round(r) => r,
+    };
+    let outcome = match tokio::task::spawn_blocking(move || round.run()).await {
+        Ok(o) => o,
+        Err(e) => MeshOutcome::failed(format!("join: {e}")),
+    };
+    match LabState::lock(&lab) {
+        Ok(mut l) => Json(l.mesh_apply(outcome)),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
     }
 }
 

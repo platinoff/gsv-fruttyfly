@@ -391,6 +391,16 @@ impl FlyBrain {
 
     /// Advance one millisecond of brain time.
     pub fn step(&mut self) -> BrainTick {
+        let external = self.external_drive();
+        let currents = self.net.propagate(&external);
+        self.finish_step(currents)
+    }
+
+    /// This tick's external drive (odour, heading, dopamine, pacemaker) into
+    /// the reused buffer. Does not touch membrane state: the mesh can take the
+    /// drive and the spike vector, compute the propagation on peers, and hand
+    /// the complete currents back to [`FlyBrain::finish_step`].
+    pub fn external_drive(&mut self) -> Vec<f32> {
         let n = self.net.len();
         if self.external.len() != n {
             self.external.resize(n, 0.0);
@@ -435,7 +445,13 @@ impl FlyBrain {
         external[self.groups.motor] += 4.0;
         external[self.groups.motor + 1] += 0.4;
 
-        let mut currents = self.net.propagate(external);
+        external.clone()
+    }
+
+    /// Finish a step from complete currents (external drive included):
+    /// k-WTA on the Kenyon cells, fire, record the raster.
+    pub fn finish_step(&mut self, mut currents: Vec<f32>) -> BrainTick {
+        assert_eq!(currents.len(), self.net.len(), "current vector shape");
         let kc_range = self.groups.kenyon_range();
         kwta_in_place(&mut currents[kc_range.clone()], KC_SPARSE);
         let spikes = self.net.fire(&currents);
@@ -858,5 +874,21 @@ mod tests {
         let graph = brain.net.propagate(&vec![0.0; TOTAL]);
         let err = crate::linalg::max_abs_diff(&dense, &graph);
         assert!(err < 1e-5, "dense vs graph max_err {err}");
+    }
+
+    #[test]
+    fn step_splits_into_drive_propagate_and_finish() {
+        let mut plain = FlyBrain::new(3);
+        let mut split = FlyBrain::new(3);
+        plain.stimulate_odor(&[1.0, 0.5]);
+        split.stimulate_odor(&[1.0, 0.5]);
+        for _ in 0..10 {
+            plain.step();
+            split.step();
+        }
+        let external = split.external_drive();
+        let currents = split.net.propagate(&external);
+        let from_split = split.finish_step(currents);
+        assert_eq!(plain.step(), from_split);
     }
 }

@@ -10,7 +10,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::body::{Body, ARENA_HALF};
-use crate::circuits::{BrainState, FlyBrain, MBON};
+use crate::circuits::{BrainState, BrainTick, FlyBrain, MBON};
 use crate::learning::{
     compartment_dopamine, Affordance, CapabilityPolicy, RewardBaseline, ThreeFactorRule,
 };
@@ -126,7 +126,37 @@ impl Organism {
         self.brain.stimulate_odor(&odor);
         self.brain.stimulate_heading(self.body.heading);
         let brain_tick = self.brain.step();
+        self.after_brain(brain_tick)
+    }
 
+    /// First half of a mesh tick: set this tick's stimuli and hand back the
+    /// external drive plus the last spike vector - the inputs a peer shard
+    /// needs. Nothing advances until [`Organism::complete_mesh_tick`].
+    pub fn prepare_mesh_tick(&mut self) -> (Vec<f32>, Vec<f32>) {
+        let odor = self.world.odor_at(self.body.x, self.body.y);
+        self.brain.stimulate_odor(&odor);
+        self.brain.stimulate_heading(self.body.heading);
+        let external = self.brain.external_drive();
+        let spikes = self
+            .brain
+            .net
+            .last_spikes()
+            .iter()
+            .map(|s| f32::from(u8::from(*s)))
+            .collect();
+        (external, spikes)
+    }
+
+    /// Second half of a mesh tick: `currents` is the complete brain input for
+    /// this tick (external drive included), e.g. assembled from mesh partials.
+    /// Runs exactly the post-brain logic of [`Organism::tick`].
+    pub fn complete_mesh_tick(&mut self, currents: Vec<f32>) -> TickReport {
+        let brain_tick = self.brain.finish_step(currents);
+        self.after_brain(brain_tick)
+    }
+
+    /// Everything a tick does after the brain produced its spikes.
+    fn after_brain(&mut self, brain_tick: BrainTick) -> TickReport {
         // Brain -> body -> world. A real fly never walks perfectly straight:
         // spontaneous turning noise keeps exploration alive and makes the
         // trajectory depend on the seed even before valence kicks in.
@@ -538,6 +568,24 @@ mod tests {
         org.run(300);
         let end = org.body.distance_to(0.0, 0.8);
         assert!(end < start, "start {start:.3} end {end:.3}: no approach");
+    }
+
+    #[test]
+    fn mesh_split_tick_matches_the_plain_tick() {
+        let mut plain = Organism::new(7);
+        let mut split = Organism::new(7);
+        plain.run(40);
+        split.run(40);
+        let (external, s) = split.prepare_mesh_tick();
+        let dim = crate::circuits::TOTAL;
+        let w = split.brain.propagate_matrix();
+        let mut currents = crate::linalg::dense_matvec(&w, dim, dim, &s);
+        for (c, e) in currents.iter_mut().zip(&external) {
+            *c += e;
+        }
+        let expected = plain.tick();
+        let got = split.complete_mesh_tick(currents);
+        assert_eq!(expected, got);
     }
 
     #[test]

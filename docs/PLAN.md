@@ -400,6 +400,28 @@ vector with the plain local brain.
   body helper stays in `fruttyfly-hub::ops` for lanes that do not need values.
 - 207 tests / 0 failed, clippy `-D warnings` clean, fmt clean
 
+**MB-3 evidence (done 2026-12-10):** the mesh brain is a lab toggle with an
+honest latency budget and a stop rule.
+
+- core split: `FlyBrain::external_drive` + `FlyBrain::finish_step` (the mesh
+  takes the drive and the spike vector and returns the complete currents) and
+  `Organism::prepare_mesh_tick` / `complete_mesh_tick`; a test proves the split
+  tick equals the plain tick.
+- lab: `MeshBrain` knobs (`enabled`, `budget_ms` default 120 000, `shards`,
+  `wait_secs`) plus counters in the snapshot; `POST /api/lab/mesh` toggles and
+  `POST /api/lab/mesh/tick` prepares under the lock, runs the hub round on
+  `spawn_blocking`, applies under the lock and discards a stale round; auto
+  life pauses for a mesh tick.
+- stop rule: two budget overruns or two failed rounds latch the mesh off and
+  the next calls fall back to local ticks.
+- live on the :9999 hub (new lab on :9783; the old :9781 lab stayed up): mesh
+  ticks of 34.6-43.3 s = **0.023-0.029 ticks/s** vs up to 200 ticks/s local,
+  assembled `local_err` 0.0 on every round; with a 1 000 ms budget two rounds
+  latched the mesh off ("latency budget 1000 ms exceeded twice") and the third
+  call ran a local tick.
+- 218 tests / 0 failed, clippy `-D warnings` clean, fmt clean; Rust share
+  96.09%
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.
