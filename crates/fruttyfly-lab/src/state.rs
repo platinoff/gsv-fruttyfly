@@ -200,6 +200,8 @@ impl LabState {
             },
             "learning": {
                 "dopamine": o.brain.dopamine,
+                "enabled": o.learning_enabled,
+                "compartments_active": o.dopamine_compartments.iter().filter(|v| **v != 0.0).count(),
                 "kc_mbon_min": if w_min.is_finite() { w_min } else { 0.0 },
                 "kc_mbon_max": if w_max.is_finite() { w_max } else { 0.0 },
                 "kc_mbon_mean": w_mean,

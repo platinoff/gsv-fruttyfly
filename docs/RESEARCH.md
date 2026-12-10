@@ -87,6 +87,17 @@ Differences: no adaptive threshold, no recurrent learning signal, no
 surrogate gradient; the dopamine scalar replaces `L_j(t)`. That is enough to
 demonstrate associative learning and to keep the rule local and cheap.
 
+Two eligibility variants are implemented (`EligibilityMode`):
+
+- **HebbianTrace** (default): `e += post_trace * pre_trace`, symmetric in time;
+- **StdpWindow**: `e += [post spike] * pre_trace - ltd_ratio * [pre spike] * post_trace`,
+  the classic pre-before-post LTP / post-before-pre LTD window.
+
+Dopamine is delivered per MBON compartment: active compartments receive the
+full RPE, inactive ones a quarter (a documented tonic floor - without it the
+teaching signal almost never coincides with an eligible synapse). The
+matched-pairs benchmark in §7 measures whether any of this helps behaviour.
+
 ## 5. GSV mesh as a compute substrate
 
 From the GSV source (`src/boxes/wgpu.rs`), the hub exposes these peer ops:
@@ -147,11 +158,25 @@ bootstrap phase.
 | Throughput | **18,054 ticks/s** |
 | 5000 ticks | 0.277 s |
 
-A tick is one brain step (105 LIF neurons, 243 synapses, k-WTA) plus one
+A tick is one brain step (105 LIF neurons, ~250 synapses, k-WTA) plus one
 body/world step and the three-factor update. Release builds are faster; FF-3
 should record both before any performance claim. The point of the number is
 the order of magnitude: a full fly-second (100 ticks at 10 ms body steps)
 costs ~5.5 ms of CPU in debug, so thousands of flies could run on one hub.
+
+### Learning vs frozen control
+
+`cargo run -p fruttyfly-cli -- learn-bench --seeds 5 --ticks 3000`:
+
+| Arm | Reward | Meals | Weight drift |
+|---|---|---|---|
+| learning | 0.200 | 4 | 0.0032 |
+| frozen control | 0.200 | 4 | 0.0000 |
+
+Verdict: **no clear effect** at this scale. Plasticity demonstrably changes
+the weights (drift 0.0032 vs 0), but does not yet improve foraging within
+3000 ticks. Reported as-is; FF-3 owns the longer/varied benchmark and a
+learning-rate sweep. No claim beyond these numbers.
 
 ## 8. Open questions
 

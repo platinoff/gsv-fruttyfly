@@ -50,6 +50,13 @@ fn default_dt_ms() -> f32 {
     1.0
 }
 
+/// Membrane state of a connectome at one instant (for exact checkpoints).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConnectomeState {
+    pub states: Vec<LifState>,
+    pub last_spikes: Vec<bool>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConnectomeError {
     /// No neurons were supplied.
@@ -285,6 +292,26 @@ impl Connectome {
             serde_json::from_str(text).map_err(|e| ConnectomeError::Json(e.to_string()))?;
         Self::from_config(&cfg)
     }
+
+    /// Snapshot of membrane state + last spike vector.
+    pub fn state_snapshot(&self) -> ConnectomeState {
+        ConnectomeState {
+            states: self.states.clone(),
+            last_spikes: self.last_spikes.clone(),
+        }
+    }
+
+    /// Restore a snapshot; `false` when the shape does not match.
+    pub fn restore_state(&mut self, state: &ConnectomeState) -> bool {
+        if state.states.len() != self.states.len()
+            || state.last_spikes.len() != self.last_spikes.len()
+        {
+            return false;
+        }
+        self.states.clone_from(&state.states);
+        self.last_spikes.clone_from(&state.last_spikes);
+        true
+    }
 }
 
 #[cfg(test)]
@@ -442,6 +469,28 @@ mod tests {
             Connectome::from_json(json),
             Err(ConnectomeError::BadIndex { .. })
         ));
+    }
+
+    #[test]
+    fn state_snapshot_roundtrips_exactly() {
+        let mut net = two_neuron_net(5.0);
+        for _ in 0..10 {
+            net.step(&[10.0, 0.0]);
+        }
+        let snap = net.state_snapshot();
+        let mut fresh = two_neuron_net(5.0);
+        assert!(fresh.restore_state(&snap));
+        assert_eq!(fresh.potentials(), net.potentials());
+        assert_eq!(fresh.last_spikes(), net.last_spikes());
+        assert_eq!(fresh.step(&[10.0, 0.0]), net.step(&[10.0, 0.0]));
+    }
+
+    #[test]
+    fn restore_state_rejects_wrong_shape() {
+        let mut net = two_neuron_net(1.0);
+        let mut snap = net.state_snapshot();
+        snap.last_spikes.pop();
+        assert!(!net.restore_state(&snap));
     }
 
     #[test]

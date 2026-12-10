@@ -33,6 +33,7 @@ Rules:
 | `connectome` | sparse spiking graph, adjacency list, weight edits, JSON topology import/export | `Connectome`, `ConnectomeConfig`, `NeuronSpec`, `Edge`, `ConnectomeError` |
 | `circuits` | the canonical fly circuit, per-population LIF params, k-WTA, motor mapping | `FlyBrain`, `Groups`, `BrainTick`, `population_params()`, `kwta_in_place()` |
 | `raster` | bounded rolling spike history | `SpikeRaster` |
+| `benchmark` | matched-pairs learning vs frozen control | `LearningBenchmark`, `run_learning_benchmark()` |
 | `learning` | three-factor rule, affordance bandit, reward baseline | `ThreeFactorRule`, `CapabilityPolicy`, `Affordance`, `RewardBaseline` |
 | `body` | point-mass body in the arena | `Body`, `MotorCommand` |
 | `world` | food patches, Gaussian odour plumes, eating | `World`, `Food` |
@@ -77,8 +78,9 @@ body.step(motor + spontaneous turn noise)
 world.eat(body) ──► reward
 dopamine = baseline.update(reward)          (RPE)
 brain.stimulate_reward(dopamine)
-rule.observe(kc_spikes, mbon_spikes)
-rule.apply(dopamine, brain.kc_mbon)         (clamped [0, 4])
+rule.observe(kc_spikes, mbon_spikes)        (eligibility: Hebbian or STDP)
+da = compartment_dopamine(dopamine, mbon_spikes)
+rule.apply_compartments(da, brain.kc_mbon)  (clamped [0, 4])
 brain.sync_plastic()
 every 20 ticks: policy.choose(rng)
 if reward > 0: policy.reinforce(current_affordance, reward)
@@ -136,6 +138,7 @@ fruttyfly [--hub URL] [--seed N] <command>
   connectome [--json]
   fly        [--json]                 # 20-tick warm-up snapshot
   bench      [--ticks N] [--json]     # measured us/tick, ticks/s
+  learn-bench [--seeds N] [--ticks N] [--json]  # learning vs frozen control
 ```
 
 ## 6. WASM ABI (`fruttyfly-wasm`)
@@ -153,8 +156,9 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 
 ## 7. Data and persistence
 
-- Checkpoints: JSON, schema `Checkpoint` v1 (see `TZ.md` §6.4). Membrane
-  state is intentionally not persisted.
+- Checkpoints: JSON, schema `Checkpoint` v2 (see `TZ.md` §6.4) - full
+  simulation state (membrane potentials, last spikes, brain dopamine, traces),
+  so a restored fly reproduces the next tick exactly.
 - Web assets: `web/index.html`, `web/app.js`, embedded at compile time via
   `include_str!`.
 - No database, no secrets, no `data/` content committed.
@@ -185,9 +189,9 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 
 | Suite | Count | Covers |
 |---|---|---|
-| `fruttyfly-core` | 78 | RNG, LIF, connectome validation + JSON roundtrip, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule, bandit, body, world, organism determinism, checkpoints |
+| `fruttyfly-core` | 95 | RNG, LIF, connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule (Hebbian/STDP, compartments), bandit, body, world, organism determinism, exact checkpoints, learning benchmark |
 | `fruttyfly-hub` | 19 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, error propagation |
 | `fruttyfly-lab` | 11 | state ring, tick cap, snapshot shape, reset, stimulus, router endpoints |
 | `fruttyfly-wasm` | 4 | ABI before/after init, state buffer |
-| `fruttyfly-cli` | 5 | clap definition, defaults, global flags, bench |
-| **total** | **117** | |
+| `fruttyfly-cli` | 6 | clap definition, defaults, global flags, bench, learn-bench |
+| **total** | **135** | |

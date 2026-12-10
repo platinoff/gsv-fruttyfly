@@ -9,7 +9,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 |---|---|---|---|
 | **FF-0** | FF-0 | ✅ Register product, workspace scaffold (6 crates), core organism, hub client, lab, CLI, wasm ABI, xtask, docs, gates | - |
 | **FF-1** | FF-1 | ✅ Brain core hardening: connectome JSON import/export, per-population LIF params, spike-raster ring, `fruttyfly bench`, circuit tests (APL, DAN, odour separation) | FF-0 |
-| **FF-2** | FF-2 | Learning quality: eligibility variants, dopamine compartments, learning-vs-random-walk benchmark, full-state checkpoint (membrane + traces) | FF-1 |
+| **FF-2** | FF-2 | ✅ Learning quality: eligibility variants (Hebbian/STDP), MBON dopamine compartments, matched-pairs benchmark, full-state checkpoint v2 | FF-1 |
 | **FF-3** | FF-3 | Foraging benchmark: fixed seeds, food-count variants, reward curve report, honest "does it learn?" verdict | FF-2 |
 | **FF-4** | FF-4 | Hub live wires: join as `fruttyfly-sim`, mesh snapshot, lease refresh, poll loop; CLI `mesh --join`; live fail-open proof | FF-0 |
 | **FF-5** | FF-5 | Mesh compute backend: chunk upload → register tensor → `weights_matvec` KC→MBON → max_err vs local; bootstrap probe op; local-vs-mesh benchmark | FF-4 |
@@ -51,6 +51,22 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **117 passed / 0 failed**; clippy `-D warnings`
   clean
 - board ticket FF-1 `t-1796862185903831200` closed `done`
+
+## FF-2 evidence (done 2026-12-09)
+
+- eligibility variants `EligibilityMode::{HebbianTrace, StdpWindow}` with
+  order-sensitivity tests
+- dopamine compartments: `compartment_dopamine` + `apply_compartments`
+  (active MBON full RPE, inactive quarter, broadcast when silent)
+- **real learning bug fixed**: the rule's dense `8x64` matrix was length-checked
+  against ~90 sparse plastic edges, so `apply` silently changed nothing;
+  now a dense matrix with `sync_plastic`, guarded by `meals_change_plastic_weights`
+- full-state checkpoint v2 (`ConnectomeState`, `BrainState`) with an exact
+  next-tick reproduction test
+- `fruttyfly learn-bench`: honest verdict **"no clear effect"** on 5x3000
+  (trained reward 0.200 vs control 0.200, drift 0.0032 vs 0)
+- `cargo test --workspace`: **135 passed / 0 failed**; clippy clean
+- board ticket FF-2 `t-1796862185985343600` closed `done`
 
 ## Working agreements
 

@@ -18,6 +18,8 @@
 use std::f32::consts::TAU;
 use std::ops::Range;
 
+use serde::{Deserialize, Serialize};
+
 use crate::body::MotorCommand;
 use crate::connectome::{Connectome, Edge, NeuronSpec};
 use crate::neuron::LifParams;
@@ -64,7 +66,8 @@ pub struct Groups {
 pub fn population_params(role: &str) -> LifParams {
     match role {
         "mbon" => LifParams {
-            v_threshold: 0.6,
+            // Output stage: highly excitable so a sparse KC burst registers.
+            v_threshold: 0.3,
             tau_m_ms: 30.0,
             ..LifParams::default()
         },
@@ -155,6 +158,13 @@ pub struct BrainTick {
     pub motor: MotorCommand,
 }
 
+/// Everything that influences the next brain step (exact checkpoints).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BrainState {
+    pub net: crate::connectome::ConnectomeState,
+    pub dopamine: f32,
+}
+
 /// Spiking brain with plastic mushroom-body synapses.
 #[derive(Debug, Clone)]
 pub struct FlyBrain {
@@ -231,9 +241,11 @@ impl FlyBrain {
                 });
             }
         }
-        // Kenyon cells -> MBONs: sparse readout, plastic.
+        // Kenyon cells -> MBONs: sparse but convergent readout, plastic.
+        // Real MBONs are convergence points for hundreds of Kenyon cells; 12
+        // of our 64 is the smallest number that reliably registers a burst.
         for mbon in 0..MBON {
-            for _ in 0..8 {
+            for _ in 0..12 {
                 let kc = rng.range_usize(KENYON);
                 if plastic.contains(&(kc, mbon)) {
                     continue;
@@ -297,7 +309,9 @@ impl FlyBrain {
         }
 
         let net = Connectome::new(neurons, edges, 1.0).expect("fly circuit is a valid connectome");
-        let kc_mbon = vec![2.0f32; plastic.len()];
+        // Dense `MBON x KENYON` matrix: the learning rule needs every pair, the
+        // connectome only carries the sampled plastic edges (`sync_plastic`).
+        let kc_mbon = vec![2.0f32; KENYON * MBON];
         let mut brain = Self {
             net,
             groups,
@@ -315,12 +329,14 @@ impl FlyBrain {
         brain
     }
 
-    /// Copy plastic weights into the spiking graph.
+    /// Copy the dense plastic matrix into the spiking graph (only the edges
+    /// the connectome actually carries).
     pub fn sync_plastic(&mut self) {
-        for (i, &(kc, mbon)) in self.plastic.iter().enumerate() {
+        for &(kc, mbon) in &self.plastic {
+            let w = self.kc_mbon[mbon * KENYON + kc];
             let pre = self.groups.kenyon + kc;
             let post = self.groups.mbon + mbon;
-            let _ = self.net.set_edge_weight(pre, post, self.kc_mbon[i]);
+            let _ = self.net.set_edge_weight(pre, post, w);
         }
     }
 
@@ -403,6 +419,20 @@ impl FlyBrain {
     pub fn potentials(&self) -> Vec<f32> {
         self.net.potentials()
     }
+
+    /// Snapshot of everything that influences the next step.
+    pub fn state_snapshot(&self) -> BrainState {
+        BrainState {
+            net: self.net.state_snapshot(),
+            dopamine: self.dopamine,
+        }
+    }
+
+    /// Restore a snapshot; `false` on a shape mismatch.
+    pub fn restore_state(&mut self, state: &BrainState) -> bool {
+        self.dopamine = state.dopamine;
+        self.net.restore_state(&state.net)
+    }
 }
 
 /// Keep exactly the `k` largest values (index order breaks ties), zero the
@@ -452,12 +482,13 @@ mod tests {
     fn plastic_weights_are_wired_into_the_net() {
         let brain = FlyBrain::new(7);
         assert!(!brain.plastic.is_empty());
-        for (i, &(kc, mbon)) in brain.plastic.iter().enumerate() {
+        assert_eq!(brain.kc_mbon.len(), KENYON * MBON);
+        for &(kc, mbon) in &brain.plastic {
             let w = brain
                 .net
                 .weight(brain.groups.kenyon + kc, brain.groups.mbon + mbon)
                 .expect("plastic edge exists");
-            assert_eq!(w, brain.kc_mbon[i]);
+            assert_eq!(w, brain.kc_mbon[mbon * KENYON + kc]);
         }
     }
 
@@ -654,6 +685,30 @@ mod tests {
                 .count();
         }
         assert!(dan_spikes > 0, "DANs stayed silent under dopamine drive");
+    }
+
+    #[test]
+    fn brain_state_roundtrip_reproduces_next_tick() {
+        let mut a = FlyBrain::new(3);
+        a.stimulate_odor(&[1.0, 0.5]);
+        for _ in 0..40 {
+            a.step();
+        }
+        let snap = a.state_snapshot();
+        let mut b = FlyBrain::new(3);
+        assert!(b.restore_state(&snap));
+        a.stimulate_odor(&[0.3, 0.7]);
+        b.stimulate_odor(&[0.3, 0.7]);
+        assert_eq!(a.step(), b.step());
+    }
+
+    #[test]
+    fn restore_brain_state_rejects_wrong_shape() {
+        let brain = FlyBrain::new(3);
+        let mut snap = brain.state_snapshot();
+        snap.net.states.pop();
+        let mut other = FlyBrain::new(3);
+        assert!(!other.restore_state(&snap));
     }
 
     #[test]

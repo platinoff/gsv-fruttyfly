@@ -10,8 +10,10 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::body::Body;
-use crate::circuits::FlyBrain;
-use crate::learning::{Affordance, CapabilityPolicy, RewardBaseline, ThreeFactorRule};
+use crate::circuits::{BrainState, FlyBrain, MBON};
+use crate::learning::{
+    compartment_dopamine, Affordance, CapabilityPolicy, RewardBaseline, ThreeFactorRule,
+};
 use crate::rng::Rng;
 use crate::stats::Stats;
 use crate::world::{World, EAT_RADIUS};
@@ -19,7 +21,7 @@ use crate::world::{World, EAT_RADIUS};
 /// World seconds per tick.
 pub const BODY_DT_S: f32 = 0.01;
 /// Checkpoint schema version.
-pub const CHECKPOINT_VERSION: u32 = 1;
+pub const CHECKPOINT_VERSION: u32 = 2;
 
 /// Observable result of one tick.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -52,16 +54,16 @@ pub struct EpisodeReport {
 
 /// Serializable organism state.
 ///
-/// Membrane potentials and the in-flight spike vector are *not* stored: a
-/// restored fly keeps its learned weights, body, world and policy, then
-/// re-charges its neurons over the first steps. Full simulation-state
-/// checkpointing is a later band (see `docs/TZ.md` R12).
+/// Since v2 this is a full simulation state: membrane potentials, the last
+/// spike vector, brain dopamine and the plasticity traces are stored too, so
+/// a restored fly reproduces the next tick exactly.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Checkpoint {
     pub version: u32,
     pub seed: u64,
     pub tick: u64,
     pub kc_mbon: Vec<f32>,
+    pub brain: BrainState,
     pub body: Body,
     pub world: World,
     pub rule: ThreeFactorRule,
@@ -70,6 +72,7 @@ pub struct Checkpoint {
     pub stats: Stats,
     pub rng_state: u64,
     pub current_affordance: Affordance,
+    pub learning_enabled: bool,
 }
 
 /// A digital fly living in a small world and wired to GSV affordances.
@@ -86,6 +89,11 @@ pub struct Organism {
     pub rng: Rng,
     pub tick: u64,
     pub current_affordance: Affordance,
+    /// When false, synaptic plasticity and eligibility updates are skipped
+    /// (the control arm of the learning benchmark, and a lab toggle).
+    pub learning_enabled: bool,
+    /// Last dopamine delivered to each MBON compartment.
+    pub dopamine_compartments: Vec<f32>,
 }
 
 impl Organism {
@@ -106,6 +114,8 @@ impl Organism {
             rng,
             tick: 0,
             current_affordance,
+            learning_enabled: true,
+            dopamine_compartments: vec![0.0; MBON],
         }
     }
 
@@ -128,13 +138,22 @@ impl Organism {
             self.body.eat(reward);
         }
 
-        // Dopamine = reward prediction error, then three-factor update.
+        // Dopamine = reward prediction error, delivered per MBON compartment,
+        // then the three-factor update.
         let dopamine = self.baseline.update(reward);
         self.brain.stimulate_reward(dopamine);
-        self.rule
-            .observe(&self.brain.kc_spikes, &self.brain.mbon_spikes);
-        let changed = self.rule.apply(dopamine, &mut self.brain.kc_mbon);
-        self.brain.sync_plastic();
+        let changed = if self.learning_enabled {
+            self.rule
+                .observe(&self.brain.kc_spikes, &self.brain.mbon_spikes);
+            self.dopamine_compartments = compartment_dopamine(dopamine, &self.brain.mbon_spikes);
+            let changed = self
+                .rule
+                .apply_compartments(&self.dopamine_compartments, &mut self.brain.kc_mbon);
+            self.brain.sync_plastic();
+            changed
+        } else {
+            0
+        };
 
         // GSV affordance bandit: re-pick periodically, reinforce on meals.
         if self.tick.is_multiple_of(20) {
@@ -208,6 +227,7 @@ impl Organism {
             seed: self.seed,
             tick: self.tick,
             kc_mbon: self.brain.kc_mbon.clone(),
+            brain: self.brain.state_snapshot(),
             body: self.body,
             world: self.world.clone(),
             rule: self.rule.clone(),
@@ -216,6 +236,7 @@ impl Organism {
             stats: self.stats.clone(),
             rng_state: self.rng.state(),
             current_affordance: self.current_affordance,
+            learning_enabled: self.learning_enabled,
         }
     }
 
@@ -237,6 +258,9 @@ impl Organism {
         }
         org.brain.kc_mbon.clone_from(&cp.kc_mbon);
         org.brain.sync_plastic();
+        if !org.brain.restore_state(&cp.brain) {
+            return Err("checkpoint brain state does not match the circuit".to_string());
+        }
         org.body = cp.body;
         org.world = cp.world.clone();
         org.rule = cp.rule.clone();
@@ -246,6 +270,7 @@ impl Organism {
         org.rng = Rng::from_state(cp.rng_state);
         org.tick = cp.tick;
         org.current_affordance = cp.current_affordance;
+        org.learning_enabled = cp.learning_enabled;
         Ok(org)
     }
 
@@ -311,7 +336,7 @@ mod tests {
         assert!(org.stats.meals > 0, "no meal in 5000 ticks");
         // Weights moved away from their initial value somewhere.
         assert!(
-            org.brain.kc_mbon.iter().any(|w| (*w - 0.5).abs() > 1e-6),
+            org.brain.kc_mbon.iter().any(|w| (*w - 2.0).abs() > 1e-6),
             "plastic weights never changed"
         );
     }
@@ -362,6 +387,54 @@ mod tests {
         assert_eq!(loaded.tick, org.tick);
         assert_eq!(loaded.brain.kc_mbon, org.brain.kc_mbon);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn checkpoint_reproduces_the_next_tick_exactly() {
+        let mut org = Organism::new(13);
+        org.run(400);
+        let cp = org.checkpoint();
+        let mut restored = Organism::restore(&cp).expect("restore");
+        let expected = org.tick();
+        let actual = restored.tick();
+        assert_eq!(expected, actual);
+    }
+
+    #[test]
+    fn checkpoint_rejects_mismatched_brain_state() {
+        let mut org = Organism::new(2);
+        org.run(10);
+        let mut cp = org.checkpoint();
+        cp.brain.net.states.pop();
+        assert!(Organism::restore(&cp).is_err());
+    }
+
+    #[test]
+    fn meals_change_plastic_weights() {
+        let mut org = Organism::new(1);
+        // Warm the circuit up so eligibility traces exist, then guarantee a
+        // meal by putting a fresh food patch under the fly.
+        org.run(200);
+        org.world.food[0].x = org.body.x;
+        org.world.food[0].y = org.body.y;
+        org.world.food[0].amount = 1.0;
+        org.run(20);
+        assert!(org.stats.meals > 0, "no meal with food under the fly");
+        assert!(
+            org.brain.kc_mbon.iter().any(|w| (*w - 2.0).abs() > 0.0),
+            "no plastic weight changed despite meals"
+        );
+    }
+
+    #[test]
+    fn learning_can_be_switched_off() {
+        let mut org = Organism::new(1);
+        org.learning_enabled = false;
+        org.run(1_000);
+        assert!(
+            org.brain.kc_mbon.iter().all(|w| (*w - 2.0).abs() < 1e-9),
+            "weights moved while learning was disabled"
+        );
     }
 
     #[test]

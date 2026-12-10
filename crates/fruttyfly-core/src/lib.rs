@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod benchmark;
 pub mod body;
 pub mod circuits;
 pub mod connectome;
@@ -23,6 +24,7 @@ pub mod rng;
 pub mod stats;
 pub mod world;
 
+pub use benchmark::{run_learning_benchmark, LearningBenchmark};
 pub use body::{Body, MotorCommand};
 pub use circuits::{FlyBrain, Groups};
 pub use connectome::{Connectome, ConnectomeConfig, ConnectomeError, Edge, NeuronSpec};

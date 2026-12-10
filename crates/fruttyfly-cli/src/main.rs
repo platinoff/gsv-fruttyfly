@@ -75,6 +75,18 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Compare learning against a frozen control over matched seeds.
+    LearnBench {
+        /// Matched seed pairs.
+        #[arg(long, default_value_t = 5)]
+        seeds: u32,
+        /// Ticks per run.
+        #[arg(long, default_value_t = 3000)]
+        ticks: u64,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
     /// Measure simulation cost (ticks/sec, us/tick).
     Bench {
         /// Ticks to time after a 100-tick warm-up.
@@ -112,6 +124,7 @@ async fn run(cli: Cli) -> Result<(), String> {
         Command::Connectome { json } => connectome(cli.seed, json),
         Command::Fly { json } => snapshot(cli.seed, json),
         Command::Bench { ticks, json } => bench(cli.seed, ticks, json),
+        Command::LearnBench { seeds, ticks, json } => learn_bench(seeds, ticks, json),
     }
 }
 
@@ -312,6 +325,28 @@ fn snapshot(seed: u64, json: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn learn_bench(seeds: u32, ticks: u64, json: bool) -> Result<(), String> {
+    let b = fruttyfly_core::run_learning_benchmark(seeds, ticks);
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&b).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("matched pairs: {} seeds x {} ticks", b.seeds, b.ticks);
+        println!(
+            "trained: reward {:.3}, meals {}, weight drift {:.4}",
+            b.trained_reward, b.trained_meals, b.trained_weight_drift
+        );
+        println!(
+            "control: reward {:.3}, meals {}, weight drift {:.4}",
+            b.control_reward, b.control_meals, b.control_weight_drift
+        );
+        println!("verdict: {}", b.verdict);
+    }
+    Ok(())
+}
+
 fn bench(seed: u64, ticks: u64, json: bool) -> Result<(), String> {
     let ticks = ticks.max(1);
     let mut org = Organism::new(seed);
@@ -394,6 +429,19 @@ mod tests {
             Command::Lab {
                 port: 9781,
                 allow_lan: false
+            }
+        ));
+    }
+
+    #[test]
+    fn learn_bench_parses_defaults() {
+        let cli = Cli::try_parse_from(["fruttyfly", "learn-bench"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::LearnBench {
+                seeds: 5,
+                ticks: 3000,
+                json: false
             }
         ));
     }

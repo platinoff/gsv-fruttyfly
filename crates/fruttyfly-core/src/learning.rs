@@ -11,6 +11,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::rng::Rng;
 
+/// How the eligibility trace is accumulated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EligibilityMode {
+    /// Symmetric Hebbian trace: `e += post_trace * pre_trace`.
+    HebbianTrace,
+    /// Pairwise STDP window: pre-before-post potentiates, post-before-pre
+    /// depresses by `ltd_ratio`.
+    StdpWindow,
+}
+
 /// Online three-factor plasticity over a dense `post x pre` weight matrix.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThreeFactorRule {
@@ -22,6 +32,10 @@ pub struct ThreeFactorRule {
     pub w_min: f32,
     /// Weight ceiling.
     pub w_max: f32,
+    /// Eligibility variant.
+    pub mode: EligibilityMode,
+    /// LTD fraction used by [`EligibilityMode::StdpWindow`].
+    pub ltd_ratio: f32,
     n_pre: usize,
     n_post: usize,
     pre_trace: Vec<f32>,
@@ -37,6 +51,8 @@ impl ThreeFactorRule {
             decay: 0.95,
             w_min: 0.0,
             w_max: 4.0,
+            mode: EligibilityMode::HebbianTrace,
+            ltd_ratio: 0.5,
             n_pre,
             n_post,
             pre_trace: vec![0.0; n_pre],
@@ -71,33 +87,74 @@ impl ThreeFactorRule {
         }
         for j in 0..self.n_post {
             for i in 0..self.n_pre {
+                let pair = match self.mode {
+                    EligibilityMode::HebbianTrace => self.post_trace[j] * self.pre_trace[i],
+                    EligibilityMode::StdpWindow => {
+                        let pre_spiked = pre.get(i).copied().unwrap_or(false);
+                        let post_spiked = post.get(j).copied().unwrap_or(false);
+                        let ltp = if post_spiked { self.pre_trace[i] } else { 0.0 };
+                        let ltd = if pre_spiked { self.post_trace[j] } else { 0.0 };
+                        ltp - self.ltd_ratio * ltd
+                    }
+                };
                 let e = &mut self.eligibility[j * self.n_pre + i];
-                *e = *e * self.decay + self.post_trace[j] * self.pre_trace[i];
+                *e = *e * self.decay + pair;
             }
         }
     }
 
-    /// Apply the third factor: `dw = eta * dopamine * eligibility`.
+    /// Apply the third factor with one dopamine value for every compartment:
+    /// `dw = eta * dopamine * eligibility`.
     ///
     /// Returns how many weights actually changed.
     pub fn apply(&mut self, dopamine: f32, weights: &mut [f32]) -> usize {
+        let da = vec![dopamine; self.n_post];
+        self.apply_compartments(&da, weights)
+    }
+
+    /// Apply the third factor with one dopamine value per post compartment:
+    /// `dw[j,i] = eta * dopamine[j] * eligibility[j,i]`.
+    ///
+    /// This is the mushroom-body shape: DANs deliver dopamine locally to
+    /// MBON compartments, not uniformly over the whole lobe.
+    pub fn apply_compartments(&mut self, dopamine: &[f32], weights: &mut [f32]) -> usize {
         if weights.len() != self.eligibility.len() {
             return 0;
         }
         let mut changed = 0;
-        for (w, e) in weights.iter_mut().zip(self.eligibility.iter()) {
-            let dw = self.eta * dopamine * e;
-            if dw.abs() <= 1e-9 {
-                continue;
-            }
-            let old = *w;
-            *w = (*w + dw).clamp(self.w_min, self.w_max);
-            if *w != old {
-                changed += 1;
+        for j in 0..self.n_post {
+            let da = dopamine.get(j).copied().unwrap_or(0.0);
+            for i in 0..self.n_pre {
+                let idx = j * self.n_pre + i;
+                let dw = self.eta * da * self.eligibility[idx];
+                if dw.abs() <= 1e-9 {
+                    continue;
+                }
+                let old = weights[idx];
+                weights[idx] = (weights[idx] + dw).clamp(self.w_min, self.w_max);
+                if weights[idx] != old {
+                    changed += 1;
+                }
             }
         }
         changed
     }
+}
+
+/// Distribute one reward prediction error over MBON compartments.
+///
+/// Active compartments receive the full error; inactive ones a quarter of it
+/// (tonic DAN floor) so a recently eligible synapse is not starved when its
+/// MBON is momentarily silent. With no active MBON the error is broadcast.
+pub fn compartment_dopamine(rpe: f32, mbon_spikes: &[bool]) -> Vec<f32> {
+    let active = mbon_spikes.iter().filter(|s| **s).count();
+    if active == 0 {
+        return vec![rpe; mbon_spikes.len()];
+    }
+    mbon_spikes
+        .iter()
+        .map(|s| if *s { rpe } else { rpe * 0.25 })
+        .collect()
 }
 
 /// GSV affordances the fly can decide to use.
@@ -387,6 +444,59 @@ mod tests {
         }
         assert!(err.abs() < 1e-3, "err={err}");
         assert!((b.mean - 2.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn stdp_mode_potentiates_pre_before_post() {
+        let mut rule = ThreeFactorRule::new(1, 1);
+        rule.mode = EligibilityMode::StdpWindow;
+        rule.observe(&[true], &[false]);
+        rule.observe(&[false], &[true]);
+        assert!(rule.eligibility_at(0, 0) > 0.0);
+    }
+
+    #[test]
+    fn stdp_mode_depresses_post_before_pre() {
+        let mut rule = ThreeFactorRule::new(1, 1);
+        rule.mode = EligibilityMode::StdpWindow;
+        rule.observe(&[false], &[true]);
+        rule.observe(&[true], &[false]);
+        assert!(rule.eligibility_at(0, 0) < 0.0);
+    }
+
+    #[test]
+    fn hebbian_mode_is_order_independent() {
+        let mut a = ThreeFactorRule::new(1, 1);
+        a.observe(&[true], &[false]);
+        a.observe(&[false], &[true]);
+        let mut b = ThreeFactorRule::new(1, 1);
+        b.observe(&[false], &[true]);
+        b.observe(&[true], &[false]);
+        assert!((a.eligibility_at(0, 0) - b.eligibility_at(0, 0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn compartments_gate_the_weight_update() {
+        let mut rule = ThreeFactorRule::new(1, 2);
+        let mut w = vec![0.5f32, 0.5];
+        rule.observe(&[true], &[true, true]);
+        let changed = rule.apply_compartments(&[1.0, 0.0], &mut w);
+        assert_eq!(changed, 1);
+        assert!(w[0] > 0.5);
+        assert_eq!(w[1], 0.5);
+    }
+
+    #[test]
+    fn compartment_dopamine_targets_active_mbon() {
+        assert_eq!(
+            compartment_dopamine(0.4, &[true, false, true, false]),
+            vec![0.4, 0.1, 0.4, 0.1]
+        );
+        assert_eq!(
+            compartment_dopamine(0.4, &[false; 4]),
+            vec![0.4; 4],
+            "silent circuit must fall back to broadcast"
+        );
     }
 
     #[test]
