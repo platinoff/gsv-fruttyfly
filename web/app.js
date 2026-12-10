@@ -39,8 +39,7 @@ function drawArena(s) {
   g.lineWidth = 1;
   for (let i = 1; i < 8; i++) {
     const p = (i / 8) * w;
-    g.beginPath(); g.moveTo(p, 0); g.lineTo(p, h); g.stroke();
-    g.beginPath(); g.moveTo(0, p); g.lineTo(w, p); g.stroke();
+    g.beginPath(); g.moveTo(p, 0); g.lineTo(p, h); g.stroke(); g.beginPath(); g.moveTo(0, p); g.lineTo(w, p); g.stroke();
   }
   // food
   for (const f of s.world.food) {
@@ -93,16 +92,14 @@ function drawCurve(s) {
   const curve = s.stats.curve || [];
   if (!curve.length) return;
   const max = Math.max(1e-6, ...curve);
-  g.strokeStyle = "#22c55e";
-  g.lineWidth = 2;
+  g.strokeStyle = "#22c55e"; g.lineWidth = 2;
   g.beginPath();
   curve.forEach((v, i) => {
     const x = (i / Math.max(1, curve.length - 1)) * (w - 8) + 4, y = h - 6 - (v / max) * (h - 12);
     i ? g.lineTo(x, y) : g.moveTo(x, y);
   });
   g.stroke();
-  g.fillStyle = "#7b86a3";
-  g.font = "10px monospace";
+  g.fillStyle = "#7b86a3"; g.font = "10px monospace";
   g.fillText(`max ${max.toFixed(3)}`, 6, 12);
 }
 // --- spike raster --------------------------------------------------------
@@ -178,6 +175,7 @@ function renderWasm(r, s) {
 // --- panels --------------------------------------------------------------
 function renderState(s) {
   state.last = s;
+  const slow = Date.now() - (state.slowTs || 0) > 1000;
   $("kpi-tick").textContent = s.tick;
   $("kpi-reward").textContent = fmt(s.stats.total_reward, 3);
   $("kpi-meals").textContent = s.stats.meals;
@@ -195,31 +193,30 @@ function renderState(s) {
   $("br-spikes").textContent = s.brain.spikes;
   $("br-da").textContent = fmt(s.learning.dopamine, 3);
   $("br-w").textContent = `${fmt(s.learning.kc_mbon_min)} .. ${fmt(s.learning.kc_mbon_max)} (mean ${fmt(s.learning.kc_mbon_mean)})`;
-  const policy = $("policy");
-  policy.innerHTML = "";
-  for (const arm of s.policy.arms) {
-    const row = document.createElement("div"), pct = Math.max(0, Math.min(1, arm.prob)) * 100;
-    row.innerHTML =
-      `<div class="bar"><i style="width:${pct}%"></i><span>${arm.affordance} - v ${fmt(arm.value)} - n ${arm.count} - p ${fmt(arm.prob)}</span></div>`;
-    row.style.cursor = "pointer";
-    row.title = `force ${arm.affordance} and reinforce +0.5`;
-    row.onclick = async () => {
-      await postJson("/api/lab/affordance", { affordance: arm.affordance, reward: 0.5 });
-      await refreshState();
-    };
-    policy.appendChild(row);
+  if (slow) {
+    state.slowTs = Date.now();
+    const policy = $("policy");
+    policy.innerHTML = "";
+    for (const arm of s.policy.arms) {
+      const row = document.createElement("div"), pct = Math.max(0, Math.min(1, arm.prob)) * 100;
+      row.innerHTML =
+        `<div class="bar"><i style="width:${pct}%"></i><span>${arm.affordance} - v ${fmt(arm.value)} - n ${arm.count} - p ${fmt(arm.prob)}</span></div>`;
+      row.style.cursor = "pointer";
+      row.title = `force ${arm.affordance} and reinforce +0.5`;
+      row.onclick = async () => {
+        await postJson("/api/lab/affordance", { affordance: arm.affordance, reward: 0.5 });
+        await refreshState();
+      };
+      policy.appendChild(row);
+    }
+    $("policy-eps").textContent = fmt(s.policy.epsilon, 3);
   }
-  $("policy-eps").textContent = fmt(s.policy.epsilon, 3);
   drawArena(s);
   drawCurve(s);
   if (wasm.exports && wasm.seed !== s.seed) wasmInit(s.seed);
 }
 async function refreshState() {
-  try {
-    renderState(await getJson("/api/lab/state"));
-  } catch (e) {
-    console.error(e);
-  }
+  try { renderState(await getJson("/api/lab/state")); } catch (e) { console.error(e); }
 }
 function appendConsole(line) {
   if (!line || typeof line.seq !== "number" || line.seq <= state.consoleCursor) return;

@@ -243,6 +243,19 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **178 passed / 0 failed**; clippy clean
 - board ticket FF-16 `t-1796876208631611800` closed `done`
 
+## FF-17 evidence (done 2026-12-10)
+
+- owner: fps feels worse and the page stutters; look at how `/sys` updates
+- `/sys` itself polls `/api/sys/metrics?sample_ms=500` every 500 ms and
+  redraws its history every 60 s - our lab at 50-100 ms is already faster, so
+  the stutter was full-DOM churn per frame, not the poll rate
+- fast/slow split: the arena and curve draw on every poll, the policy panel
+  (with its click handlers) and heavy text rebuild at most once per second
+- live after a hard reload with the tab focused: fps 10-16 at 120 ticks/s,
+  exactly 120 ticks in one second, policy still updates, 0 console errors
+- `cargo test --workspace`: **178 passed / 0 failed**; clippy clean
+- board ticket FF-17 `t-1796876643200996400` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.
