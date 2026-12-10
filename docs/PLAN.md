@@ -232,6 +232,17 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **178 passed / 0 failed**; clippy clean
 - board ticket FF-15 `t-1796875274856234200` closed `done`
 
+## FF-16 evidence (done 2026-12-10)
+
+- owner: add fps; the picture tracks weakly with latency
+- the KPI strip shows the real redraw rate (drawArena calls per second)
+- adaptive state polling: 50 ms at >=50 ticks/s, 100 ms while auto is on,
+  1000 ms when off - the arena follows the fly instead of jumping once a second
+- live (tab focused): rate 120/s -> fps 17-20 and 120 ticks in 1 s; a
+  background tab throttles to ~2 fps (browser timer throttle, not the app)
+- `cargo test --workspace`: **178 passed / 0 failed**; clippy clean
+- board ticket FF-16 `t-1796876208631611800` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

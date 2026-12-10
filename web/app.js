@@ -3,6 +3,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const state = { last: null, consoleCursor: 0, trail: [], sseOpen: false };
+const fps = { frames: 0, value: 0 };
 const TOKEN = new URLSearchParams(location.search).get("token");
 function withToken(url) {
   if (!TOKEN) return url;
@@ -27,6 +28,7 @@ function fmt(v, digits = 2) {
 }
 // --- arena ---------------------------------------------------------------
 function drawArena(s) {
+  fps.frames++;
   const c = $("arena");
   const g = c.getContext("2d");
   const w = c.width, h = c.height;
@@ -95,8 +97,7 @@ function drawCurve(s) {
   g.lineWidth = 2;
   g.beginPath();
   curve.forEach((v, i) => {
-    const x = (i / Math.max(1, curve.length - 1)) * (w - 8) + 4;
-    const y = h - 6 - (v / max) * (h - 12);
+    const x = (i / Math.max(1, curve.length - 1)) * (w - 8) + 4, y = h - 6 - (v / max) * (h - 12);
     i ? g.lineTo(x, y) : g.moveTo(x, y);
   });
   g.stroke();
@@ -114,9 +115,8 @@ function drawRaster(r) {
   const g = c.getContext("2d");
   const w = c.width, h = c.height;
   g.clearRect(0, 0, w, h);
-  const groups = r.groups || [];
+  const groups = r.groups || [], rows = r.rows || [];
   const neurons = Math.max(1, r.neurons || 105);
-  const rows = r.rows || [];
   const xw = w / neurons;
   for (const grp of groups) {
     const x0 = grp.start * xw;
@@ -171,8 +171,7 @@ function renderWasm(r, s) {
   $("wasm-afford").textContent = r.state.affordance;
   $("wasm-server").textContent = s ? s.tick : "-";
   if (s) {
-    const dt = s.tick - r.state.tick;
-    const dp = Math.hypot(s.fly.x - r.state.x, s.fly.y - r.state.y);
+    const dt = s.tick - r.state.tick, dp = Math.hypot(s.fly.x - r.state.x, s.fly.y - r.state.y);
     $("wasm-verdict").textContent = `delta tick ${dt} - pos ${dp.toExponential(2)}`;
   }
 }
@@ -199,8 +198,7 @@ function renderState(s) {
   const policy = $("policy");
   policy.innerHTML = "";
   for (const arm of s.policy.arms) {
-    const row = document.createElement("div");
-    const pct = Math.max(0, Math.min(1, arm.prob)) * 100;
+    const row = document.createElement("div"), pct = Math.max(0, Math.min(1, arm.prob)) * 100;
     row.innerHTML =
       `<div class="bar"><i style="width:${pct}%"></i><span>${arm.affordance} - v ${fmt(arm.value)} - n ${arm.count} - p ${fmt(arm.prob)}</span></div>`;
     row.style.cursor = "pointer";
@@ -226,10 +224,8 @@ async function refreshState() {
 function appendConsole(line) {
   if (!line || typeof line.seq !== "number" || line.seq <= state.consoleCursor) return;
   state.consoleCursor = line.seq;
-  const box = $("console");
-  const div = document.createElement("div");
-  div.className = `lv-${line.level}`;
-  div.textContent = `[${line.tick}] ${line.msg}`;
+  const box = $("console"), div = document.createElement("div");
+  div.className = `lv-${line.level}`; div.textContent = `[${line.tick}] ${line.msg}`;
   box.appendChild(div);
   while (box.childNodes.length > 300) box.removeChild(box.firstChild);
   box.scrollTop = box.scrollHeight;
@@ -370,13 +366,17 @@ $("btn-wasm-verify").onclick = async () => {
   say(`wasm verify: wasm tick ${r.state.tick}, server tick ${after.tick}, pos diff ${Math.hypot(after.fly.x - r.state.x, after.fly.y - r.state.y).toExponential(2)}`);
 };
 // --- loop ----------------------------------------------------------------
-refreshState();
+async function pollState() {
+  await refreshState(); const rate = state.last && state.last.auto_ticks_per_sec;
+  setTimeout(pollState, rate > 0 ? (rate >= 50 ? 50 : 100) : 1000);
+}
+setInterval(() => { fps.value = fps.frames; fps.frames = 0; $("fps").textContent = fps.value; }, 1000);
 refreshConsole();
 refreshMesh();
 refreshRaster();
 loadWasm();
 connectConsoleStream();
-setInterval(refreshState, 1000);
+pollState();
 setInterval(refreshConsole, 1000);
 setInterval(refreshMesh, 5000);
 setInterval(refreshRaster, 1000);
