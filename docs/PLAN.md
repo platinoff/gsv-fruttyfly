@@ -350,6 +350,11 @@ Children on the board: **WASM-PERF-1** wasm release profile ·
 `panic=abort`, opt 3, strip) wired into `cargo xtask wasm`: **200 217 -> 189 790 B
 (-5.2 %)** and `ff_step(2000)` median **16.1 -> 14.6 ms** (noisy browser timing).
 
+**WASM-PERF-2 done (2026-12-10):** `.cargo/config.toml` enables the stable wasm
+feature set (`simd128`, `bulk-memory`, `nontrapping-fptoint`, `sign-ext`,
+`multivalue`, `mutable-globals`): **190 303 B (+0.3 %)** but **13.5 ms** median
+(~7.5 % faster). Cumulative: -5.0 % size, ~16 % faster (noisy).
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

@@ -1,2 +1,11 @@
 [alias]
 xtask = "run --package fruttyfly-xtask --"
+
+# Browser brain: enable the stable wasm feature set so LLVM can vectorise the
+# neuron loops (simd128) and use the modern instruction set. Measured in
+# WASM-PERF-2; drop a flag if the pinned toolchain ever rejects it.
+[target.wasm32-unknown-unknown]
+rustflags = [
+    "-C",
+    "target-feature=+simd128,+bulk-memory,+nontrapping-fptoint,+sign-ext,+multivalue,+mutable-globals",
+]

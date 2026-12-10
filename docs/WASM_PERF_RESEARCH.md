@@ -62,3 +62,7 @@ terminal) - tracked as a ticket, not a reason to skip the optimisation.
 |---|---|---|---|
 | baseline | - | 200 217 B | 16.1 ms (3 runs, noisy) |
 | WASM-PERF-1 | `[profile.wasm]`: fat LTO, 1 codegen unit, `panic=abort`, opt 3, strip | **189 790 B** (-5.2 %) | **14.6 ms** (~9 %, noisy) |
+| WASM-PERF-2 | target features: simd128, bulk-memory, nontrapping-fptoint, sign-ext, multivalue, mutable-globals | **190 303 B** (+0.3 %) | **13.5 ms** (~7.5 %, noisy) |
+
+Cumulative after WASM-PERF-2: 200 217 -> 190 303 B (-5.0 %) and 16.1 -> 13.5 ms
+(~16 %, browser timing is noisy).
