@@ -6,14 +6,14 @@
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
 | Версія | `0.1.0` (WASM-PERF band, 2026-12-10) |
-| HEAD | `200b4c2` на main у `S:/rust/gsv-fruttyfly`; локальний git без remote (FF-10 owner-gated) |
-| Тікети | FF-0…FF-8 · FF-11…FF-20 · FE-1…FE-3 · WASM-PERF-0…3 **done** · WASM-PERF-4 **blocked** (wasm-opt у цьому середовищі) · FF-9/FF-10 owner-gated |
+| HEAD | `869031e` (код MB-2) + docs-коміт поверх, main у `S:/rust/gsv-fruttyfly`; локальний git без remote (FF-10 owner-gated) |
+| Тікети | FF-0…FF-8 · FF-11…FF-20 · FE-1…FE-3 · WASM-PERF-0…3 · **MESH-BRAIN MB-0…MB-2** **done** · MB-3/MB-4 open · WASM-PERF-4 **blocked** (wasm-opt у цьому середовищі) · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` (PRODUCTS.md + gsv.code-workspace), запушено на origin/main |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **194 тести** ✓ · `cargo xtask wasm` ✓ (187 754 B) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · lab live |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **207 тестів** ✓ · `cargo xtask wasm` ✓ (187 754 B) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · **mesh-forward 6/6 груп, max_err 0.0, 34.5 s/розподілений тік** · lab live |
 | Ratio | Rust 95.4% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | усі вільні тікети закрито; лишились owner-gated FF-9/FF-10 і blocked WASM-PERF-4 |
+| Стан | MB-3/MB-4 (MESH-BRAIN) open; решта вільних закрита; owner-gated FF-9/FF-10, blocked WASM-PERF-4 |
 
 ## Що вже є
 
@@ -107,10 +107,20 @@
   0.2 → 2.8, meals 4 → 56; на 1000 тіках вона виграє у random walk за всіх
   щільностей, одна строка - «learning leads»). Це сенсорний рефлекс, не
   навчання MB - чесно зафіксовано в RESEARCH §7.
+- **MB-1/MB-2 placement + distributed forward**: `fruttyfly-hub::placement`
+  розкладає популяції по ready-пірах (лаб `/api/lab/mesh` віддає мапу), а
+  `fruttyfly mesh-forward` шле 105x105 матрицю propagate як один slab на
+  популяцію, ганяє кожен slab окремою `weights_matvec` групою по пірах і
+  збирає перевірені хабом partials локально; k-WTA + fire лишаються в мухи
+  (живцем: 6/6 груп на #39/#45, max_err 0.0, spike-вектор ідентичний,
+  34.5 s на розподілений тік). Block-лейн ще не може повертати значення (хаб
+  зберігає лише max_err_model для block-задач).
 
 ## Наступні кроки (у порядку)
 
-1. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
+1. **MB-3** - mesh tick loop із latency budget і честним stop rule (лаб-перемикач).
+2. **MB-4** - сторінка лаби: яка популяція де живе, латентність, local/mesh toggle.
+3. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
 
 ## Важливо
 
