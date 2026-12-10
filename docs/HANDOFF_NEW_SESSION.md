@@ -5,15 +5,15 @@
 | Що | Значення |
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
-| Версія | `0.1.0` (FF-4 live hub wires, 2026-12-09) |
-| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-4-коміти поверх (clean, без remote) |
-| Тікети | FF-0…FF-4 **done** · FF-5…FF-8 · FF-11 · FF-12 open · FF-9/FF-10 owner-gated |
-| GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead 1, не запушено) |
+| Версія | `0.1.0` (FF-5 mesh compute slab, 2026-12-09) |
+| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-5-коміти поверх (clean, без remote) |
+| Тікети | FF-0…FF-5 **done** · FF-6…FF-8 · FF-11 · FF-12 open · FF-9/FF-10 owner-gated |
+| GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **143 тестів** ✓ · `cargo xtask wasm` ✓ · bench 55.4 µs/тік (debug) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh --join live peer #46 |
-| Ratio | Rust 96.2% коду (`.rs` / `.rs+.js+.json`) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **150 тестів** ✓ · `cargo xtask wasm` ✓ · bench 55.4 µs/тік (debug) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 |
+| Ratio | Rust 96.5% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | FF-0…FF-4 закрито; наступний бенд - FF-5 (mesh compute KC→MBON) |
+| Стан | FF-0…FF-5 закрито; наступний бенд - FF-6/FF-7 (лаб v2 + wasm у сторінці) |
 
 ## Що вже є
 
@@ -46,14 +46,19 @@
   (peer #46 на живому хабі), mesh-знімок, poll-цикл із поновленням 60-секундної
   peer-lease; `PollStats`/`poll_round` ковтають транспортні помилки (fail-open),
   хаб-down не вбиває локальну муху.
+- **FF-5 mesh compute**: `mesh-compute` - навчені `8x64` KC→MBON ваги у хаб
+  (`fruttyfly.kc_mbon`), шардований `weights_matvec` з реальним KC-кодом,
+  читання перевірених шард-результатів і порівняння з локальним `W*x`; на
+  живому хабі hub `max_err_model` 0.0 і локальна різниця 0.0. Чесний ліміт:
+  mesh round-trip у секундах проти ~8 µs локально - на цьому розмірі mesh не
+  швидший.
 
 ## Наступні кроки (у порядку)
 
-1. **FF-5** mesh compute: KC→MBON через `weights_matvec`.
-2. **FF-6/7** лаб v2 + wasm у сторінці.
-3. **FF-8** (наступний вільний бенд) + FF-11 (homeostatic excitability) +
+1. **FF-6/7** лаб v2 + wasm у сторінці.
+2. **FF-8** (наступний вільний бенд) + FF-11 (homeostatic excitability) +
    FF-12 (MBON→motor influence).
-4. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
+3. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
 
 ## Важливо
 

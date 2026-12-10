@@ -63,6 +63,21 @@ enum Command {
         #[arg(long, default_value_t = 15)]
         interval_secs: u64,
     },
+    /// Ship the KC->MBON slab to the mesh and compare it with the local product.
+    MeshCompute {
+        /// Shards for the weights_matvec task.
+        #[arg(long, default_value_t = 2)]
+        shards: usize,
+        /// Ticks of fly life before the slab and the KC code are taken.
+        #[arg(long, default_value_t = 1000)]
+        warmup_ticks: u64,
+        /// Seconds to wait for the mesh group to finish.
+        #[arg(long, default_value_t = 90)]
+        wait_secs: u64,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
     /// Serve the web lab.
     Lab {
         /// Loopback port.
@@ -149,6 +164,12 @@ async fn run(cli: Cli) -> Result<(), String> {
             polls,
             interval_secs,
         } => mesh(&cli.hub, json, join, polls, interval_secs),
+        Command::MeshCompute {
+            shards,
+            warmup_ticks,
+            wait_secs,
+            json,
+        } => mesh_compute(&cli.hub, cli.seed, shards, warmup_ticks, wait_secs, json),
         Command::Lab { port, allow_lan } => lab(cli.seed, &cli.hub, port, allow_lan).await,
         Command::Connectome { json } => connectome(cli.seed, json),
         Command::Fly { json } => snapshot(cli.seed, json),
@@ -440,6 +461,215 @@ fn learn_bench(seeds: u32, ticks: u64, json: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Ship the fly's learned KC->MBON slab to the mesh and verify it against the
+/// local product. This is the "mesh compute backend" of FF-5: chunk upload ->
+/// register tensor -> weights_matvec -> hub-verified shard results -> compare.
+fn mesh_compute(
+    hub: &str,
+    seed: u64,
+    shards: usize,
+    warmup_ticks: u64,
+    wait_secs: u64,
+    json: bool,
+) -> Result<(), String> {
+    let shards = shards.max(1);
+    // 1. One real fly: learned KC->MBON slab plus a real KC code.
+    let mut org = Organism::new(seed);
+    let mut x: Option<Vec<f32>> = None;
+    for _ in 0..warmup_ticks.max(1) {
+        org.tick();
+        if org.brain.kc_spikes.iter().any(|s| *s) {
+            x = Some(
+                org.brain
+                    .kc_spikes
+                    .iter()
+                    .map(|s| if *s { 1.0 } else { 0.0 })
+                    .collect(),
+            );
+        }
+    }
+    let x = x.ok_or_else(|| {
+        format!("no KC activity in {warmup_ticks} warm-up ticks; raise --warmup-ticks")
+    })?;
+    let w = org.brain.kc_mbon.clone();
+    let rows = circuits::MBON;
+    let cols = circuits::KENYON;
+    let local = fruttyfly_core::dense_matvec(&w, rows, cols, &x);
+    let kc_active = x.iter().filter(|v| **v > 0.0).count();
+
+    // 2. Join and bootstrap with a light probe op (the proof-gate warm-up).
+    let mut client = HubClient::new(UreqTransport::new(hub.to_string()));
+    let cores = std::thread::available_parallelism()
+        .map(|n| n.get() as u64)
+        .unwrap_or(1);
+    let peer_id = client.join(
+        "fruttyfly",
+        &format!("gsv-fruttyfly/{}", env!("CARGO_PKG_VERSION")),
+        fruttyfly_hub::DEVICE_CLASS,
+        cores,
+        0,
+    )?;
+    // Light probe op: warms the task pipeline before the real slab. It does
+    // not make *this* peer ready - the hub routes to proven peers first.
+    let probe =
+        client.enqueue(&serde_json::json!({ "op": "matmul64", "iters": 1, "shards": 2 }))?;
+    let probe_route = probe.get("route_peer").and_then(|v| v.as_u64());
+    // Non-weight ops may ignore `shards` and come back as a single task with
+    // no group id; then the mesh done counter is the only read-back.
+    let probe_group = probe
+        .get("group_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let done_before = client.mesh().map(|m| m.done).unwrap_or(0);
+    let probe_started = std::time::Instant::now();
+    let mut probe_done = false;
+    while probe_started.elapsed().as_secs() < 30 {
+        let settled = if probe_group.is_empty() {
+            client.mesh().map(|m| m.done > done_before).unwrap_or(false)
+        } else {
+            matches!(client.group_results(&probe_group), Ok(r) if r.complete(2))
+        };
+        if settled {
+            probe_done = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+
+    // 3. Upload the slab and register it under a stable tensor name.
+    let bytes = fruttyfly_hub::ops::f32_le_bytes(&w);
+    let mut chunks = Vec::new();
+    for slice in fruttyfly_hub::ops::chunk_slices(&bytes, fruttyfly_hub::ops::DEFAULT_CHUNK_BYTES) {
+        chunks.push(client.upload_chunk(slice)?);
+    }
+    client.register_tensor("fruttyfly.kc_mbon", &[rows as u64, cols as u64], &chunks)?;
+
+    // 4. Enqueue the real slab.
+    let started = std::time::Instant::now();
+    let enq = client.dispatch_matvec("fruttyfly.kc_mbon", shards, &x)?;
+    let group = enq
+        .get("group_id")
+        .and_then(|v| v.as_str())
+        .ok_or("enqueue response without group_id")?
+        .to_string();
+
+    // 5. Wait for the verified shards, tolerant of transient hub errors.
+    let mut latest = fruttyfly_hub::GroupResults::default();
+    let mut last_error: Option<String> = None;
+    let deadline = wait_secs.max(1);
+    let mut waited = 0u64;
+    loop {
+        match client.group_results(&group) {
+            Ok(g) => {
+                latest = g;
+                if latest.complete(shards) {
+                    break;
+                }
+            }
+            Err(e) => last_error = Some(e),
+        }
+        if waited >= deadline {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        waited += 1;
+    }
+    let mesh_secs = started.elapsed().as_secs_f64();
+    let complete = latest.complete(shards);
+
+    // 6. Local-vs-mesh comparison and the local matvec micro-benchmark.
+    let assembled = latest.assembled();
+    let local_err = fruttyfly_core::max_abs_diff(&assembled, &local);
+    let iters = 10_000u32;
+    let t = std::time::Instant::now();
+    let mut acc = 0.0f32;
+    for _ in 0..iters {
+        acc += fruttyfly_core::dense_matvec(&w, rows, cols, &x)[0];
+    }
+    std::hint::black_box(acc);
+    let local_us = t.elapsed().as_secs_f64() * 1e6 / f64::from(iters);
+
+    let report = serde_json::json!({
+        "hub": hub,
+        "peer_id": peer_id,
+        "device_class": fruttyfly_hub::DEVICE_CLASS,
+        "slab": {
+            "tensor": "fruttyfly.kc_mbon",
+            "rows": rows,
+            "cols": cols,
+            "bytes": bytes.len(),
+            "chunks": chunks.len(),
+        },
+        "kc_active": kc_active,
+        "probe": {
+            "group": probe_group,
+            "route_peer": probe_route,
+            "done_within_30s": probe_done,
+        },
+        "group": group,
+        "shards": shards,
+        "shards_done": latest.shards_done,
+        "complete": complete,
+        "shard_results": latest.results.iter().map(|r| serde_json::json!({
+            "shard": r.shard_index,
+            "peer_id": r.peer_id,
+            "rows": [r.row_start, r.row_end],
+            "max_err_model": r.max_err_model,
+            "elapsed_ms": r.elapsed_ms,
+        })).collect::<Vec<_>>(),
+        "hub_max_err_model": latest.max_err_model(),
+        "local_max_err": local_err,
+        "mesh_secs": mesh_secs,
+        "local_matvec_us": local_us,
+        "last_error": last_error,
+    });
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
+    println!(
+        "mesh compute: peer #{peer_id} ({}) on {hub}",
+        fruttyfly_hub::DEVICE_CLASS
+    );
+    println!(
+        "  slab fruttyfly.kc_mbon {rows}x{cols} = {} B in {} chunk(s), KC active {kc_active}",
+        bytes.len(),
+        chunks.len()
+    );
+    println!("  probe matmul64: route {probe_route:?}, done within 30 s: {probe_done}");
+    println!(
+        "  group {group}: {}/{shards} shards, complete={complete}, mesh wall {mesh_secs:.2} s",
+        latest.shards_done
+    );
+    for r in &latest.results {
+        println!(
+            "    shard {} rows {}..{} peer {:?} hub max_err {:.3e} ({:.1} ms)",
+            r.shard_index, r.row_start, r.row_end, r.peer_id, r.max_err_model, r.elapsed_ms
+        );
+    }
+    println!(
+        "  hub-verified max_err_model {:.3e} (horizon 1e-2) - local-vs-mesh max_err {:.3e}",
+        latest.max_err_model(),
+        local_err
+    );
+    println!(
+        "  local matvec {local_us:.2} us vs mesh round-trip {:.0} ms ({:.0}x)",
+        mesh_secs * 1000.0,
+        mesh_secs * 1e6 / local_us.max(1e-9)
+    );
+    if let Some(e) = &last_error {
+        println!("  last transient hub error: {e}");
+    }
+    if !complete {
+        println!("  INCOMPLETE: the group did not finish within {wait_secs} s");
+    }
+    Ok(())
+}
+
 fn foraging_bench(seeds: u32, episodes: u32, ticks: u64, json: bool) -> Result<(), String> {
     let b = fruttyfly_core::run_foraging_benchmark(seeds, episodes, ticks);
     if json {
@@ -638,6 +868,20 @@ mod tests {
                 episodes: 3,
                 ticks: 300,
                 json: true
+            }
+        ));
+    }
+
+    #[test]
+    fn mesh_compute_parses_defaults() {
+        let cli = Cli::try_parse_from(["fruttyfly", "mesh-compute"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::MeshCompute {
+                shards: 2,
+                warmup_ticks: 1000,
+                wait_secs: 90,
+                json: false
             }
         ));
     }

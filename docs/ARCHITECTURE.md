@@ -141,6 +141,8 @@ fruttyfly [--hub URL] [--seed N] <command>
   learn-bench [--seeds N] [--ticks N] [--json]  # learning vs frozen control
   foraging-bench [--seeds N] [--episodes N] [--ticks N] [--json]
                                       # learn vs frozen vs random walk
+  mesh-compute [--shards N] [--warmup-ticks N] [--wait-secs N] [--json]
+                                      # KC->MBON slab on the mesh
 ```
 
 ## 6. WASM ABI (`fruttyfly-wasm`)
@@ -191,9 +193,9 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 
 | Suite | Count | Covers |
 |---|---|---|
-| `fruttyfly-core` | 99 | RNG, LIF, connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule (Hebbian/STDP, compartments), bandit, body, world, organism determinism, exact checkpoints, learning + foraging benchmarks |
-| `fruttyfly-hub` | 21 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, poll loop, error propagation |
+| `fruttyfly-core` | 102 | RNG, LIF, connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule (Hebbian/STDP, compartments), bandit, body, world, organism determinism, exact checkpoints, learning + foraging benchmarks, dense matvec |
+| `fruttyfly-hub` | 24 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, poll loop, group result assembly, error propagation |
 | `fruttyfly-lab` | 11 | state ring, tick cap, snapshot shape, reset, stimulus, router endpoints |
 | `fruttyfly-wasm` | 4 | ABI before/after init, state buffer |
-| `fruttyfly-cli` | 8 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench, mesh join/polls |
-| **total** | **143** | |
+| `fruttyfly-cli` | 9 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench, mesh join/polls, mesh-compute |
+| **total** | **150** | |

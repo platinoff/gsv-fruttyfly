@@ -94,6 +94,20 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **143 passed / 0 failed**; clippy clean
 - board ticket FF-4 `t-1796862186145934100` closed `done`
 
+## FF-5 evidence (done 2026-12-09)
+
+- `mesh-compute`: fly warm-up -> KC code + learned `8x64` KC->MBON slab ->
+  chunk upload -> register tensor `fruttyfly.kc_mbon` -> bootstrap probe ->
+  sharded `weights_matvec` -> group result read-back -> local `W*x` compare
+- live runs on 127.0.0.1:9999 (2 and 4 shards): every shard done, hub
+  `max_err_model` 0.0, independent local-vs-mesh max_err 0.0 (horizon 1e-2)
+- honest limits: mesh wall 6.4-18.7 s vs ~8 us local (no speed win at this
+  size); all shards ran on peer #45, and the newly joined fly peer #46 stays
+  unproven because the hub routes to proven peers first
+- numbers in `docs/RESEARCH.md` §7
+- `cargo test --workspace`: **150 passed / 0 failed**; clippy clean
+- board ticket FF-5 `t-1796862186225856800` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

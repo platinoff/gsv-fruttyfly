@@ -132,7 +132,9 @@ Constraints observed in the hub code:
 
 Implication for FF-5: a new fly peer must first prove itself on a light op
 (e.g. `matmul64`), exactly like the browser peers; the mesh backend needs a
-bootstrap phase.
+bootstrap phase. **FF-5 measurement (2026-12-09):** the probe is routed to
+proven peers, so a freshly joined fly peer stays unproven while faster peers
+are alive; the slab lane itself works regardless (numbers in §7).
 
 ## 6. Design decisions derived from the research
 
@@ -224,6 +226,41 @@ burst mainly near food, and whatever the mushroom body changes does not
 survive the MBON -> motor bottleneck. This is a statement about the model,
 not about real flies. Follow-ups: FF-11 (homeostatic excitability) and the
 motor-influence ticket opened from this report.
+
+### Mesh compute: KC->MBON slab (FF-5, 2026-12-09)
+
+`cargo run -p fruttyfly-cli -- mesh-compute --shards 2 --warmup-ticks 1000`
+against the live hub (`http://127.0.0.1:9999`, peers online):
+
+| Run | Shards | Done | Executing peer | Hub max_err_model | Local-vs-mesh max_err | Mesh wall | Local matvec |
+|---|---|---|---|---|---|---|---|
+| 1 | 2 | 2/2 | #45 | 0.0 | 0.0 | 12.29 s | 9.26 us |
+| 2 | 4 | 4/4 | #45 | 0.0 | 0.0 | 18.66 s | 8.99 us |
+| 3 | 2 | 2/2 | #45 | 0.0 | 0.0 | 6.43 s | 7.88 us |
+| 4 | 2 | 2/2 | #45 | 0.0 | 0.0 | 9.26 s | 7.70 us |
+
+What this measures: the fly's learned `8x64` KC->MBON slab (2048 B, one
+SHA-256 chunk) is uploaded to the hub weight store, registered as
+`fruttyfly.kc_mbon`, and dispatched as a sharded `weights_matvec` with the
+current KC spike code as `x`. The hub re-computes each shard's row range with
+its own Rust reference and records `max_err_model`; we additionally assemble
+the returned partials and compare them with a local `W*x`.
+
+Honest reading:
+
+- **Correctness: exact.** Both the hub-verified error and the independent
+  local comparison are `0.0` (the documented horizon for a model mismatch is
+  `1e-2`). The transport is bit-faithful.
+- **Speed: not a win at this size.** The mesh round-trip is seconds against
+  ~8 us of local compute - per-task queueing and peer polling dominate. The
+  mesh lane is a correctness/offload proof, not a speed proof, below ~1 M
+  weights.
+- **Routing reality:** every shard ran on peer #45 (pc-wgpu); the phone #39
+  was alive and ready but claimed none in these runs. The fly's own peer
+  #46 is never routed work while proven peers are alive (the hub prefers
+  them), so the bootstrap probe warms the pipeline but does not earn the
+  fly a proof. That is hub routing, not a fly bug - a long-lived fly worker
+  would have to poll and execute a probe after the sticky route expires.
 
 ## 8. Postmortem: how others fix these failure classes (2026-12-09)
 

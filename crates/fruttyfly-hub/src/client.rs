@@ -85,6 +85,103 @@ impl MeshSummary {
     }
 }
 
+/// One verified shard result from `GET /api/wgpu/task/result?group=...`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ShardResult {
+    pub task_id: String,
+    pub shard_index: u64,
+    pub shards: u64,
+    pub peer_id: Option<u64>,
+    pub row_start: u64,
+    pub row_end: u64,
+    /// Hub-side error against its own Rust reference (`weights_matvec` only).
+    pub max_err_model: f64,
+    pub elapsed_ms: f64,
+    /// The shard's output vector (`weights_matvec` only).
+    pub partial: Vec<f32>,
+}
+
+impl ShardResult {
+    fn from_wire(v: &Value) -> Option<Self> {
+        Some(Self {
+            task_id: v.get("task_id")?.as_str()?.to_string(),
+            shard_index: v.get("shard_index")?.as_u64()?,
+            shards: v.get("shards").and_then(Value::as_u64).unwrap_or(1),
+            peer_id: v.get("peer_id").and_then(Value::as_u64),
+            row_start: v.get("row_start").and_then(Value::as_u64).unwrap_or(0),
+            row_end: v.get("row_end").and_then(Value::as_u64).unwrap_or(0),
+            max_err_model: v
+                .get("max_err_model")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0),
+            elapsed_ms: v.get("elapsed_ms").and_then(Value::as_f64).unwrap_or(0.0),
+            partial: v
+                .get("partial")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(Value::as_f64)
+                        .map(|f| f as f32)
+                        .collect()
+                })
+                .unwrap_or_default(),
+        })
+    }
+}
+
+/// Verified per-shard results of one task group, ordered by shard index.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct GroupResults {
+    pub group_id: String,
+    pub shards_done: usize,
+    pub results: Vec<ShardResult>,
+}
+
+impl GroupResults {
+    /// Parse the hub wire tolerantly: unknown/missing fields never fail the fly.
+    pub fn from_wire(v: &Value) -> Self {
+        let mut results: Vec<ShardResult> = v
+            .get("results")
+            .and_then(Value::as_array)
+            .map(|rows| rows.iter().filter_map(ShardResult::from_wire).collect())
+            .unwrap_or_default();
+        results.sort_by_key(|r| r.shard_index);
+        Self {
+            group_id: v
+                .get("group_id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            shards_done: v
+                .get("shards_done")
+                .and_then(Value::as_u64)
+                .unwrap_or(results.len() as u64) as usize,
+            results,
+        }
+    }
+
+    /// Concatenate the shard partials in shard order (row ranges are contiguous).
+    pub fn assembled(&self) -> Vec<f32> {
+        self.results
+            .iter()
+            .flat_map(|r| r.partial.iter().copied())
+            .collect()
+    }
+
+    /// Worst hub-verified error over the shards.
+    pub fn max_err_model(&self) -> f64 {
+        self.results
+            .iter()
+            .map(|r| r.max_err_model)
+            .fold(0.0, f64::max)
+    }
+
+    /// All requested shards came back.
+    pub fn complete(&self, shards: usize) -> bool {
+        self.shards_done >= shards && self.results.len() >= shards
+    }
+}
+
 /// Counters of a bounded poll loop.
 ///
 /// Transport errors are data, not fatal: the fly keeps living when the hub is
@@ -134,6 +231,14 @@ impl<T: HubTransport> HubClient<T> {
     pub fn mesh(&self) -> Result<MeshSummary, String> {
         let v = self.transport.get("/api/wgpu/mesh")?;
         Ok(MeshSummary::from_wire(&v))
+    }
+
+    /// `GET /api/wgpu/task/result?group=...` - the verified shard vectors.
+    pub fn group_results(&self, group: &str) -> Result<GroupResults, String> {
+        let v = self
+            .transport
+            .get(&format!("/api/wgpu/task/result?group={group}"))?;
+        Ok(GroupResults::from_wire(&v))
     }
 
     /// `POST /api/wgpu/peer/join`; remembers the assigned peer id.
@@ -327,6 +432,50 @@ mod tests {
         assert_eq!(s.alive(), 0);
         assert_eq!(s.queued, 0);
         assert_eq!(s.best_peer, None);
+    }
+
+    #[test]
+    fn group_results_parse_and_assemble_in_shard_order() {
+        let wire = json!({
+            "ok": true,
+            "group_id": "g-9",
+            "shards_done": 2,
+            "results": [
+                { "task_id": "mt-9-1", "shard_index": 1, "shards": 2, "peer_id": 39,
+                  "row_start": 1, "row_end": 2, "max_err_model": 1e-7, "elapsed_ms": 3.0,
+                  "partial": [3.0, 4.0] },
+                { "task_id": "mt-9-0", "shard_index": 0, "shards": 2, "peer_id": 45,
+                  "row_start": 0, "row_end": 1, "max_err_model": 2e-7, "elapsed_ms": 2.0,
+                  "partial": [1.0, 2.0] }
+            ]
+        });
+        let g = GroupResults::from_wire(&wire);
+        assert_eq!(g.group_id, "g-9");
+        assert!(g.complete(2));
+        assert!(!g.complete(3));
+        assert_eq!(g.assembled(), vec![1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(g.max_err_model(), 2e-7);
+    }
+
+    #[test]
+    fn group_results_tolerate_missing_fields() {
+        let g = GroupResults::from_wire(&json!({}));
+        assert!(g.results.is_empty());
+        assert!(!g.complete(1));
+        assert_eq!(g.assembled(), Vec::<f32>::new());
+        assert_eq!(g.max_err_model(), 0.0);
+    }
+
+    #[test]
+    fn group_results_get_includes_the_group_query() {
+        let fake = Fake::with(vec![Ok(
+            json!({ "ok": true, "group_id": "g-1", "shards_done": 0, "results": [] }),
+        )]);
+        let client = HubClient::new(fake);
+        client.group_results("g-1").unwrap();
+        let calls = client.transport.calls();
+        assert_eq!(calls[0].0, "GET");
+        assert_eq!(calls[0].1, "/api/wgpu/task/result?group=g-1");
     }
 
     #[test]
