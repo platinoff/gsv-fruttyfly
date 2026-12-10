@@ -199,6 +199,8 @@ pub struct FlyBrain {
     kc_rf: Vec<Vec<(usize, f32)>>,
     odor_drive: Vec<f32>,
     heading_drive: f32,
+    /// Reused per-step input buffer (WASM-PERF-3: no allocation per tick).
+    external: Vec<f32>,
 }
 
 impl FlyBrain {
@@ -339,6 +341,7 @@ impl FlyBrain {
             kc_rf,
             odor_drive: Vec::new(),
             heading_drive: 0.0,
+            external: Vec::new(),
         };
         brain.sync_plastic();
         brain
@@ -373,7 +376,11 @@ impl FlyBrain {
     /// Advance one millisecond of brain time.
     pub fn step(&mut self) -> BrainTick {
         let n = self.net.len();
-        let mut external = vec![0.0f32; n];
+        if self.external.len() != n {
+            self.external.resize(n, 0.0);
+        }
+        self.external.fill(0.0);
+        let external = &mut self.external;
 
         // Antennae: odour channels drive receptors round-robin.
         let channels = self.odor_drive.len().max(1);
@@ -412,7 +419,7 @@ impl FlyBrain {
         external[self.groups.motor] += 4.0;
         external[self.groups.motor + 1] += 0.4;
 
-        let mut currents = self.net.propagate(&external);
+        let mut currents = self.net.propagate(external);
         let kc_range = self.groups.kenyon_range();
         kwta_in_place(&mut currents[kc_range.clone()], KC_SPARSE);
         let spikes = self.net.fire(&currents);
@@ -454,6 +461,9 @@ impl FlyBrain {
 /// Keep exactly the `k` largest values (index order breaks ties), zero the
 /// rest. Negative currents of the losers are zeroed too, so the inhibitory
 /// pool cannot leak through the sparse readout.
+///
+/// WASM-PERF-3: O(n) selection instead of a full sort. The selection runs on
+/// a copy because `values` is indexed by neuron - it must keep its order.
 pub fn kwta_in_place(values: &mut [f32], k: usize) {
     if k == 0 {
         values.fill(0.0);
@@ -462,14 +472,24 @@ pub fn kwta_in_place(values: &mut [f32], k: usize) {
     if k >= values.len() {
         return;
     }
-    let mut order: Vec<usize> = (0..values.len()).collect();
-    order.sort_by(|&a, &b| {
-        values[b]
-            .partial_cmp(&values[a])
-            .unwrap_or(std::cmp::Ordering::Equal)
+    let mut probe = values.to_vec();
+    probe.select_nth_unstable_by(k, |a, b| {
+        b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal)
     });
-    for &i in &order[k..] {
-        values[i] = 0.0;
+    // probe[k] is the (k+1)-th largest: keep everything above it plus the
+    // lowest-index ties until exactly k survive (the old stable sort did the
+    // same tie-breaking).
+    let threshold = probe[k];
+    let mut ties_left = k - values.iter().filter(|v| **v > threshold).count();
+    for v in values.iter_mut() {
+        if *v > threshold {
+            continue;
+        }
+        if *v == threshold && ties_left > 0 {
+            ties_left -= 1;
+            continue;
+        }
+        *v = 0.0;
     }
 }
 

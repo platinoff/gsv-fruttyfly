@@ -355,6 +355,12 @@ feature set (`simd128`, `bulk-memory`, `nontrapping-fptoint`, `sign-ext`,
 `multivalue`, `mutable-globals`): **190 303 B (+0.3 %)** but **13.5 ms** median
 (~7.5 % faster). Cumulative: -5.0 % size, ~16 % faster (noisy).
 
+**WASM-PERF-3 done (2026-12-10):** the brain reuses its per-step `external`
+buffer and `kwta_in_place` uses O(n) selection on a copy kept in neuron order:
+**187 754 B (-1.3 %)** and **13.3 ms** wasm median (marginal, noisy) while the
+native bench went **83.8 -> 70.8 us/tick** (~15 %). Cumulative: -6.2 % size,
+~17 % faster wasm (noisy).
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.
