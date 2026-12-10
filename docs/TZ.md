@@ -1,7 +1,7 @@
 # ТЗ: gsv-fruttyfly
 
-**Версія:** 0.1 (FF-0 scaffold) · **Дата:** 2026-12-09 · **Продукт:**
-`gsv-fruttyfly` · **Код:** `fruttyfly-*` · **Ліцензія:** MIT
+**Версія:** 0.2 (FF-1 brain core hardening) · **Дата:** 2026-12-09 ·
+**Продукт:** `gsv-fruttyfly` · **Код:** `fruttyfly-*` · **Ліцензія:** MIT
 
 ## 1. Призначення
 
@@ -34,7 +34,7 @@ LLM-інференсу і **не** повна симуляція мозку му
 | ID | Вимога | Стан FF-0 |
 |---|---|---|
 | **R1 Організм** | Детермінований від сіда організм: однаковий сід → однакові схеми, спайки, траєкторія, навчання | ✅ `same_seed_same_trajectory` |
-| **R2 Мозок** | 105 нейронів, 7 популяцій (16 sensory, 64 KC, 8 MBON, 4 DAN, 1 APL, 8 compass, 4 motor), розріджений кодувальний шар 8/64, моторний вихід | ✅ `circuit_has_expected_populations`, `odor_recruits_at_most_k_...` |
+| **R2 Мозок** | 105 нейронів, 7 популяцій (16 sensory, 64 KC, 8 MBON, 4 DAN, 1 APL, 8 compass, 4 motor), розріджений кодувальний шар 8/64, моторний вихід; per-population LIF-параметри; spike-raster ring; JSON import/export коннектому | ✅ FF-1: `population_params_are_finite_and_role_specific`, `raster_records_recent_steps`, `json_roundtrip_keeps_topology` |
 | **R3 Навчання** | Трифакторна пластичність KC→MBON; дофамін = RPE від baseline; політика affordances | ✅ 63 core-тести |
 | **R4 Тіло і світ** | 2D-арена, odor-плюми, поїдання їжі, енергія, курс | ✅ `body` + `world` тести |
 | **R5 Чекпойнти** | JSON save/load вивченого стану (ваги, тіло, світ, політика, baseline, статистика, RNG); мембранні потенціали не входять (задокументовано) | ✅ `checkpoint_roundtrip_keeps_learned_state` |
@@ -42,7 +42,7 @@ LLM-інференсу і **не** повна симуляція мозку му
 | **R7 Веб-лабораторія** | Loopback HTTP `:9781`: `/`, `/app.js`, `/health`, `/api/lab/{state,console,mesh,tick,train,stimulus,reset}` | ✅ 11 lab-тестів + live curl |
 | **R8 Дроти** | Hub-клієнт: health, mesh, join, enqueue, poll, weights chunk, register_tensor, weights_matvec; транспорт-шов для тестів | ✅ 19 hub-тестів |
 | **R9 Mesh-обчислення** | Реальний dispatch шару KC→MBON через `weights_matvec` (upload → register → enqueue → result) | ⬜ FF-5 |
-| **R10 WASM** | Raw-ABI wasm-мозок (`ff_init/ff_step/ff_state_json/ff_state_len`), збірка `cargo xtask wasm` | ✅ крейт+збірка (193 407 B); інтеграція в сторінку = FF-7 |
+| **R10 WASM** | Raw-ABI wasm-мозок (`ff_init/ff_step/ff_state_json/ff_state_len`), збірка `cargo xtask wasm` | ✅ крейт+збірка (194 663 B на FF-1); інтеграція в сторінку = FF-7 |
 | **R11 Консоль** | Кожна подія навчання/рішення видима: meal, tick, train, stim, mesh | ✅ ring 400 рядків |
 | **R12 Affordances** | Політика над `mesh-compute`, `vision-feed`, `ui-panel`, `console-log`, `checkpoint`; журнал виборів | ✅ |
 
@@ -67,7 +67,7 @@ LLM-інференсу і **не** повна симуляція мозку му
 | **N4 Fail-open хаб** | Недоступний хаб → локальна муха працює, лаб показує помилку, CLI повертає `Result` |
 | **N5 Обмежені ресурси** | Консоль ring 400; ≤1000 тіків на HTTP-виклик; чанки ≤16 MiB (ліміт хабa) |
 | **N6 Безпека** | Без секретів у дереві; лаб loopback за замовчуванням; MCP лише folder-scope; без тунелів; `:8091` не чіпати |
-| **N7 Гейти** | `cargo fmt --all -- --check` · `cargo clippy --all-targets -- -D warnings` · `cargo test` (101) · `cargo xtask wasm` |
+| **N7 Гейти** | `cargo fmt --all -- --check` · `cargo clippy --all-targets -- -D warnings` · `cargo test` (117) · `cargo xtask wasm` · `fruttyfly bench` |
 
 ## 5. Архітектура
 
@@ -165,7 +165,7 @@ policy{...}, baseline{mean,alpha}, stats{...}, rng_state, current_affordance}`
 1. `cargo fmt --all -- --check` - чисто.
 2. `cargo clippy --all-targets -- -D warnings` - 0 попереджень.
 3. `cargo test --workspace` - **101 тест, 0 падінь**.
-4. `cargo xtask wasm` - артефакт `web/fruttyfly_wasm.wasm` (193 407 B).
+4. `cargo xtask wasm` - артефакт `web/fruttyfly_wasm.wasm` (194 663 B на FF-1).
 5. `cargo run -p fruttyfly-cli -- lab --port 9781` - `GET /health`,
    `/api/lab/state`, `/` віддають 200 (перевірено live 2026-12-09).
 6. Рядок у `S:/rust/GSV/docs/gsv/PRODUCTS.md` + папка у `gsv.code-workspace`.

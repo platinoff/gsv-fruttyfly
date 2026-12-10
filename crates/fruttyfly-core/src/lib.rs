@@ -18,15 +18,17 @@ pub mod connectome;
 pub mod learning;
 pub mod neuron;
 pub mod organism;
+pub mod raster;
 pub mod rng;
 pub mod stats;
 pub mod world;
 
 pub use body::{Body, MotorCommand};
 pub use circuits::{FlyBrain, Groups};
-pub use connectome::{Connectome, ConnectomeError, Edge, NeuronSpec};
+pub use connectome::{Connectome, ConnectomeConfig, ConnectomeError, Edge, NeuronSpec};
 pub use learning::{Affordance, CapabilityPolicy, RewardBaseline, ThreeFactorRule};
 pub use organism::{Checkpoint, EpisodeReport, Organism, TickReport};
+pub use raster::SpikeRaster;
 pub use rng::Rng;
 pub use stats::Stats;
 pub use world::{Food, World};

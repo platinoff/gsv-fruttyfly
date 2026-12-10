@@ -30,8 +30,9 @@ Rules:
 |---|---|---|
 | `rng` | deterministic xorshift64* | `Rng` |
 | `neuron` | LIF dynamics | `LifParams`, `LifState`, `step()` |
-| `connectome` | sparse spiking graph, adjacency list, weight edits | `Connectome`, `NeuronSpec`, `Edge`, `ConnectomeError` |
-| `circuits` | the canonical fly circuit, k-WTA, motor mapping | `FlyBrain`, `Groups`, `BrainTick`, `kwta_in_place()` |
+| `connectome` | sparse spiking graph, adjacency list, weight edits, JSON topology import/export | `Connectome`, `ConnectomeConfig`, `NeuronSpec`, `Edge`, `ConnectomeError` |
+| `circuits` | the canonical fly circuit, per-population LIF params, k-WTA, motor mapping | `FlyBrain`, `Groups`, `BrainTick`, `population_params()`, `kwta_in_place()` |
+| `raster` | bounded rolling spike history | `SpikeRaster` |
 | `learning` | three-factor rule, affordance bandit, reward baseline | `ThreeFactorRule`, `CapabilityPolicy`, `Affordance`, `RewardBaseline` |
 | `body` | point-mass body in the arena | `Body`, `MotorCommand` |
 | `world` | food patches, Gaussian odour plumes, eating | `World`, `Food` |
@@ -134,6 +135,7 @@ fruttyfly [--hub URL] [--seed N] <command>
   lab        [--port 9781] [--allow-lan]
   connectome [--json]
   fly        [--json]                 # 20-tick warm-up snapshot
+  bench      [--ticks N] [--json]     # measured us/tick, ticks/s
 ```
 
 ## 6. WASM ABI (`fruttyfly-wasm`)
@@ -183,9 +185,9 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 
 | Suite | Count | Covers |
 |---|---|---|
-| `fruttyfly-core` | 63 | RNG, LIF, connectome validation, k-WTA, circuit activity, learning rule, bandit, body, world, organism determinism, checkpoints |
+| `fruttyfly-core` | 78 | RNG, LIF, connectome validation + JSON roundtrip, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule, bandit, body, world, organism determinism, checkpoints |
 | `fruttyfly-hub` | 19 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, error propagation |
 | `fruttyfly-lab` | 11 | state ring, tick cap, snapshot shape, reset, stimulus, router endpoints |
 | `fruttyfly-wasm` | 4 | ABI before/after init, state buffer |
-| `fruttyfly-cli` | 4 | clap definition, defaults, global flags |
-| **total** | **101** | |
+| `fruttyfly-cli` | 5 | clap definition, defaults, global flags, bench |
+| **total** | **117** | |

@@ -75,6 +75,15 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Measure simulation cost (ticks/sec, us/tick).
+    Bench {
+        /// Ticks to time after a 100-tick warm-up.
+        #[arg(long, default_value_t = 5000)]
+        ticks: u64,
+        /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[tokio::main]
@@ -102,6 +111,7 @@ async fn run(cli: Cli) -> Result<(), String> {
         Command::Lab { port, allow_lan } => lab(cli.seed, &cli.hub, port, allow_lan).await,
         Command::Connectome { json } => connectome(cli.seed, json),
         Command::Fly { json } => snapshot(cli.seed, json),
+        Command::Bench { ticks, json } => bench(cli.seed, ticks, json),
     }
 }
 
@@ -302,6 +312,38 @@ fn snapshot(seed: u64, json: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn bench(seed: u64, ticks: u64, json: bool) -> Result<(), String> {
+    let ticks = ticks.max(1);
+    let mut org = Organism::new(seed);
+    org.run(100); // warm-up: caches and neuron state
+    let start = std::time::Instant::now();
+    org.run(ticks);
+    let secs = start.elapsed().as_secs_f64().max(1e-9);
+    let us_per_tick = secs * 1e6 / ticks as f64;
+    let ticks_per_sec = ticks as f64 / secs;
+    if json {
+        let v = json!({
+            "seed": seed,
+            "ticks": ticks,
+            "elapsed_s": secs,
+            "us_per_tick": us_per_tick,
+            "ticks_per_sec": ticks_per_sec,
+            "meals": org.stats.meals,
+            "spikes": org.stats.spikes,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "{ticks} ticks in {secs:.3}s = {us_per_tick:.1} us/tick ({ticks_per_sec:.0} ticks/s) - meals {}",
+            org.stats.meals
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,6 +394,26 @@ mod tests {
             Command::Lab {
                 port: 9781,
                 allow_lan: false
+            }
+        ));
+    }
+
+    #[test]
+    fn bench_parses_ticks_and_json() {
+        let cli = Cli::try_parse_from(["fruttyfly", "bench", "--ticks", "123", "--json"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Bench {
+                ticks: 123,
+                json: true
+            }
+        ));
+        let default = Cli::try_parse_from(["fruttyfly", "bench"]).unwrap();
+        assert!(matches!(
+            default.command,
+            Command::Bench {
+                ticks: 5000,
+                json: false
             }
         ));
     }

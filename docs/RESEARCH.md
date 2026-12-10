@@ -136,7 +136,24 @@ bootstrap phase.
 | Core has `serde` only | the same brain must run in wasm, on the hub, and in tests |
 | Raw wasm ABI (no wasm-bindgen) | keeps the UI dependency-free and the build `cargo`-only |
 
-## 7. Open questions
+## 7. Measured costs
+
+`cargo run -p fruttyfly-cli -- bench --ticks 5000` on this box
+(Windows, MSYS2 GNU toolchain, **debug** build, 8 GiB RAM):
+
+| Metric | Value |
+|---|---|
+| Organism tick | **55.4 us/tick** |
+| Throughput | **18,054 ticks/s** |
+| 5000 ticks | 0.277 s |
+
+A tick is one brain step (105 LIF neurons, 243 synapses, k-WTA) plus one
+body/world step and the three-factor update. Release builds are faster; FF-3
+should record both before any performance claim. The point of the number is
+the order of magnitude: a full fly-second (100 ticks at 10 ms body steps)
+costs ~5.5 ms of CPU in debug, so thousands of flies could run on one hub.
+
+## 8. Open questions
 
 1. Which real connectome subset (if any) should be imported? FlyWire data is
    CC BY-NC 4.0 for some products / CC BY 4.0 for the Zenodo connectivity -
@@ -149,7 +166,7 @@ bootstrap phase.
 4. Which affordance reward definition teaches something meaningful rather
    than a bandit artefact? Current scaffold reinforces on meals (FF-3/FF-9).
 
-## 8. Sources
+## 9. Sources
 
 - Dorkenwald et al., "Neuronal wiring diagram of an adult brain", *Nature*
   634 (2024). https://www.nature.com/articles/s41586-024-07558-y

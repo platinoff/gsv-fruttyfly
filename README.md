@@ -55,6 +55,7 @@ cargo xtask loc           # Rust-first line audit
 
 cargo run -p fruttyfly-cli -- connectome
 cargo run -p fruttyfly-cli -- run --ticks 300 --train
+cargo run -p fruttyfly-cli -- bench --ticks 5000
 cargo run -p fruttyfly-cli -- mesh
 cargo run -p fruttyfly-cli -- lab --port 9781     # open http://127.0.0.1:9781/
 ```
@@ -76,7 +77,7 @@ cargo run -p fruttyfly-cli -- lab --port 9781     # open http://127.0.0.1:9781/
 
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
-- `cargo test` - **101 tests** (core 63, hub 19, lab 11, wasm 4, cli 4)
+- `cargo test` - **117 tests** (core 78, hub 19, lab 11, wasm 4, cli 5)
 - `cargo xtask wasm` - wasm32-unknown-unknown artifact
 - Rust-first ratio: **95.0%** of code lines (`.rs` / `.rs + .js + .json`)
 

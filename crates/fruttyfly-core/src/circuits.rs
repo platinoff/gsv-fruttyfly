@@ -20,6 +20,8 @@ use std::ops::Range;
 
 use crate::body::MotorCommand;
 use crate::connectome::{Connectome, Edge, NeuronSpec};
+use crate::neuron::LifParams;
+use crate::raster::SpikeRaster;
 use crate::rng::Rng;
 
 /// Odour receptor neurons.
@@ -51,6 +53,53 @@ pub struct Groups {
     pub apl: usize,
     pub heading: usize,
     pub motor: usize,
+}
+
+/// LIF parameters per functional role.
+///
+/// The default LIF is the baseline; MBONs are more excitable output cells,
+/// motor neurons are fast and snappy, and the inhibitory giant is the fastest
+/// cell in the circuit. Every deviation from the default is listed here - the
+/// circuit has no hidden tuning.
+pub fn population_params(role: &str) -> LifParams {
+    match role {
+        "mbon" => LifParams {
+            v_threshold: 0.6,
+            tau_m_ms: 30.0,
+            ..LifParams::default()
+        },
+        "motor" => LifParams {
+            tau_m_ms: 10.0,
+            v_threshold: 0.9,
+            ..LifParams::default()
+        },
+        "dopaminergic" => LifParams {
+            tau_m_ms: 25.0,
+            ..LifParams::default()
+        },
+        "inhibitory-giant" => LifParams {
+            tau_m_ms: 10.0,
+            // The single giant inhibitory cell must answer any MB burst, so it
+            // is the most excitable neuron in the circuit.
+            v_threshold: 0.8,
+            ..LifParams::default()
+        },
+        "compass" => LifParams {
+            tau_m_ms: 15.0,
+            ..LifParams::default()
+        },
+        "sensory-receptor" => LifParams {
+            tau_m_ms: 15.0,
+            ..LifParams::default()
+        },
+        _ => LifParams::default(),
+    }
+}
+
+fn neuron(name: impl Into<String>, role: &'static str) -> NeuronSpec {
+    let mut spec = NeuronSpec::new(name, role);
+    spec.params = population_params(role);
+    spec
 }
 
 impl Groups {
@@ -123,6 +172,8 @@ pub struct FlyBrain {
     pub kc_spikes: Vec<bool>,
     /// MBON spikes of the last step.
     pub mbon_spikes: Vec<bool>,
+    /// Rolling spike history for the lab (bounded ring).
+    pub raster: SpikeRaster,
     /// Sparse olfactory receptive field of every Kenyon cell: `(receptor, w)`.
     kc_rf: Vec<Vec<(usize, f32)>>,
     odor_drive: Vec<f32>,
@@ -136,29 +187,23 @@ impl FlyBrain {
         let mut rng = Rng::new(seed ^ 0xF1F1_0001);
         let mut neurons = Vec::with_capacity(TOTAL);
         for i in 0..SENSORY {
-            neurons.push(NeuronSpec::new(format!("re.{i}"), "sensory-receptor"));
+            neurons.push(neuron(format!("re.{i}"), "sensory-receptor"));
         }
         for i in 0..KENYON {
-            neurons.push(NeuronSpec::new(format!("kc.{i}"), "kenyon"));
+            neurons.push(neuron(format!("kc.{i}"), "kenyon"));
         }
         for i in 0..MBON {
-            // MBONs are the mushroom-body output stage: more excitable and
-            // leakier-slow than Kenyon cells, which is what lets a sparse KC
-            // burst register as valence instead of dying below threshold.
-            let mut spec = NeuronSpec::new(format!("mbon.{i}"), "mbon");
-            spec.params.v_threshold = 0.6;
-            spec.params.tau_m_ms = 30.0;
-            neurons.push(spec);
+            neurons.push(neuron(format!("mbon.{i}"), "mbon"));
         }
         for i in 0..DAN {
-            neurons.push(NeuronSpec::new(format!("dan.{i}"), "dopaminergic"));
+            neurons.push(neuron(format!("dan.{i}"), "dopaminergic"));
         }
-        neurons.push(NeuronSpec::new("apl", "inhibitory-giant"));
+        neurons.push(neuron("apl", "inhibitory-giant"));
         for i in 0..HEADING {
-            neurons.push(NeuronSpec::new(format!("h.{i}"), "compass"));
+            neurons.push(neuron(format!("h.{i}"), "compass"));
         }
         for i in 0..MOTOR {
-            neurons.push(NeuronSpec::new(format!("mn.{i}"), "motor"));
+            neurons.push(neuron(format!("mn.{i}"), "motor"));
         }
 
         let mut edges = Vec::new();
@@ -204,10 +249,12 @@ impl FlyBrain {
         plastic.sort_by_key(|&(kc, mbon)| (mbon, kc));
         // Kenyon -> APL -> Kenyon: global lateral inhibition.
         for kc in 0..KENYON {
+            // APL integrates the whole MB input in one cell, so each KC
+            // synapse must be strong enough for a burst of 8 to reach threshold.
             edges.push(Edge {
                 pre: groups.kenyon + kc,
                 post: groups.apl,
-                weight: 0.2,
+                weight: 0.6,
             });
             edges.push(Edge {
                 pre: groups.apl,
@@ -259,6 +306,7 @@ impl FlyBrain {
             dopamine: 0.0,
             kc_spikes: vec![false; KENYON],
             mbon_spikes: vec![false; MBON],
+            raster: SpikeRaster::new(200),
             kc_rf,
             odor_drive: Vec::new(),
             heading_drive: 0.0,
@@ -336,6 +384,7 @@ impl FlyBrain {
         let kc_range = self.groups.kenyon_range();
         kwta_in_place(&mut currents[kc_range.clone()], KC_SPARSE);
         let spikes = self.net.fire(&currents);
+        self.raster.record(&spikes);
 
         self.kc_spikes = spikes[kc_range].to_vec();
         self.mbon_spikes = spikes[self.groups.mbon_range()].to_vec();
@@ -499,6 +548,112 @@ mod tests {
         }
         assert!(kc > 0, "no Kenyon spikes");
         assert!(mbon > 0, "no MBON spikes despite KC activity");
+    }
+
+    #[test]
+    fn population_params_are_finite_and_role_specific() {
+        let roles = [
+            "sensory-receptor",
+            "kenyon",
+            "mbon",
+            "dopaminergic",
+            "inhibitory-giant",
+            "compass",
+            "motor",
+        ];
+        for role in roles {
+            let p = population_params(role);
+            assert!(p.tau_m_ms.is_finite() && p.tau_m_ms > 0.0, "{role}");
+            assert!(p.v_threshold.is_finite() && p.v_threshold > 0.0, "{role}");
+            assert!(p.refractory_ms >= 0.0, "{role}");
+            assert!(p.v_reset <= p.v_threshold, "{role}");
+        }
+        assert_ne!(
+            population_params("mbon").v_threshold,
+            population_params("motor").v_threshold
+        );
+        assert_ne!(
+            population_params("mbon").tau_m_ms,
+            population_params("kenyon").tau_m_ms
+        );
+    }
+
+    #[test]
+    fn every_neuron_gets_its_population_params() {
+        let brain = FlyBrain::new(3);
+        for spec in brain.net.neurons() {
+            assert_eq!(spec.params, population_params(&spec.role), "{}", spec.role);
+        }
+    }
+
+    #[test]
+    fn raster_records_recent_steps() {
+        let mut brain = FlyBrain::new(3);
+        brain.stimulate_odor(&[1.0, 1.0]);
+        for _ in 0..12 {
+            brain.step();
+        }
+        assert_eq!(brain.raster.len(), 12);
+        assert!(brain.raster.spike_count() > 0);
+        assert_eq!(brain.raster.latest().map(|r| r.len()), Some(TOTAL));
+    }
+
+    #[test]
+    fn different_odours_separate_kenyon_patterns() {
+        let mut a = FlyBrain::new(3);
+        let mut b = FlyBrain::new(3);
+        a.stimulate_odor(&[1.0, 0.0]);
+        b.stimulate_odor(&[0.0, 1.0]);
+        let mut set_a = Vec::new();
+        let mut set_b = Vec::new();
+        for _ in 0..200 {
+            a.step();
+            b.step();
+            if a.kc_spikes.iter().any(|s| *s) && b.kc_spikes.iter().any(|s| *s) {
+                set_a = a.kc_spikes.clone();
+                set_b = b.kc_spikes.clone();
+                break;
+            }
+        }
+        assert!(set_a.iter().any(|s| *s), "odour A never recruited KCs");
+        assert!(set_b.iter().any(|s| *s), "odour B never recruited KCs");
+        assert_ne!(set_a, set_b, "different odours produced the same KC code");
+    }
+
+    #[test]
+    fn apl_is_inhibitory_and_spikes_with_kenyon_activity() {
+        let mut brain = FlyBrain::new(3);
+        brain.stimulate_odor(&[1.0, 1.0]);
+        let mut apl_spikes = 0;
+        for _ in 0..300 {
+            brain.step();
+            apl_spikes += usize::from(brain.net.last_spikes()[brain.groups.apl]);
+        }
+        assert!(apl_spikes > 0, "APL never spiked");
+        assert!(
+            brain
+                .net
+                .edges()
+                .iter()
+                .any(|e| e.pre == brain.groups.apl && e.weight < 0.0),
+            "APL must have inhibitory outgoing synapses"
+        );
+    }
+
+    #[test]
+    fn dopamine_drives_dan_activity() {
+        let mut brain = FlyBrain::new(3);
+        brain.stimulate_reward(1.0);
+        let mut dan_spikes = 0;
+        for _ in 0..100 {
+            brain.step();
+            let g = brain.groups;
+            dan_spikes += brain.net.last_spikes()[g.dan..g.dan + DAN]
+                .iter()
+                .filter(|s| **s)
+                .count();
+        }
+        assert!(dan_spikes > 0, "DANs stayed silent under dopamine drive");
     }
 
     #[test]

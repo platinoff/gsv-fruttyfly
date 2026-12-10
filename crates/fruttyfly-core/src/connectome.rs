@@ -37,6 +37,19 @@ pub struct Edge {
 }
 
 /// Why a connectome could not be built.
+/// Serializable topology + timing of a connectome (membrane state excluded).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConnectomeConfig {
+    pub neurons: Vec<NeuronSpec>,
+    pub edges: Vec<Edge>,
+    #[serde(default = "default_dt_ms")]
+    pub dt_ms: f32,
+}
+
+fn default_dt_ms() -> f32 {
+    1.0
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConnectomeError {
     /// No neurons were supplied.
@@ -50,6 +63,8 @@ pub enum ConnectomeError {
     },
     /// An edge weight is NaN or infinite.
     NonFiniteWeight { edge: usize },
+    /// A topology JSON document could not be parsed or written.
+    Json(String),
 }
 
 impl std::fmt::Display for ConnectomeError {
@@ -68,6 +83,7 @@ impl std::fmt::Display for ConnectomeError {
             Self::NonFiniteWeight { edge } => {
                 write!(f, "edge {edge} has a non-finite weight")
             }
+            Self::Json(e) => write!(f, "connectome json: {e}"),
         }
     }
 }
@@ -242,6 +258,33 @@ impl Connectome {
     pub fn potentials(&self) -> Vec<f32> {
         self.states.iter().map(|s| s.v).collect()
     }
+
+    /// Topology + timing as a serializable config.
+    pub fn to_config(&self) -> ConnectomeConfig {
+        ConnectomeConfig {
+            neurons: self.neurons.clone(),
+            edges: self.edges.clone(),
+            dt_ms: self.dt_ms,
+        }
+    }
+
+    /// Fresh connectome (zero membrane state) from a config.
+    pub fn from_config(cfg: &ConnectomeConfig) -> Result<Self, ConnectomeError> {
+        Self::new(cfg.neurons.clone(), cfg.edges.clone(), cfg.dt_ms)
+    }
+
+    /// Pretty JSON of the topology.
+    pub fn to_json_pretty(&self) -> Result<String, ConnectomeError> {
+        serde_json::to_string_pretty(&self.to_config())
+            .map_err(|e| ConnectomeError::Json(e.to_string()))
+    }
+
+    /// Parse a topology JSON document (validated like [`Connectome::new`]).
+    pub fn from_json(text: &str) -> Result<Self, ConnectomeError> {
+        let cfg: ConnectomeConfig =
+            serde_json::from_str(text).map_err(|e| ConnectomeError::Json(e.to_string()))?;
+        Self::from_config(&cfg)
+    }
 }
 
 #[cfg(test)]
@@ -366,5 +409,48 @@ mod tests {
         let net = two_neuron_net(1.0);
         let currents = net.propagate(&[0.25, 0.5]);
         assert_eq!(currents, vec![0.25, 0.5]);
+    }
+
+    #[test]
+    fn json_roundtrip_keeps_topology() {
+        let net = two_neuron_net(1.5);
+        let json = net.to_json_pretty().expect("serialize");
+        let back = Connectome::from_json(&json).expect("parse");
+        assert_eq!(back.len(), net.len());
+        assert_eq!(back.edge_count(), net.edge_count());
+        assert_eq!(back.weight(0, 1), Some(1.5));
+        assert_eq!(back.neurons(), net.neurons());
+        assert_eq!(back.to_config(), net.to_config());
+    }
+
+    #[test]
+    fn json_parse_errors_are_reported() {
+        assert!(matches!(
+            Connectome::from_json("{ not json"),
+            Err(ConnectomeError::Json(_))
+        ));
+    }
+
+    #[test]
+    fn json_input_is_validated_like_new() {
+        let json = r#"{
+            "neurons": [{"name":"a","role":"x","params":{"tau_m_ms":20.0,"v_rest":0.0,"v_threshold":1.0,"v_reset":0.0,"refractory_ms":2.0}}],
+            "edges": [{"pre":0,"post":1,"weight":1.0}],
+            "dt_ms": 1.0
+        }"#;
+        assert!(matches!(
+            Connectome::from_json(json),
+            Err(ConnectomeError::BadIndex { .. })
+        ));
+    }
+
+    #[test]
+    fn json_defaults_dt_when_missing() {
+        let json = r#"{
+            "neurons": [{"name":"a","role":"x","params":{"tau_m_ms":20.0,"v_rest":0.0,"v_threshold":1.0,"v_reset":0.0,"refractory_ms":2.0}}],
+            "edges": []
+        }"#;
+        let net = Connectome::from_json(json).expect("default dt");
+        assert_eq!(net.to_config().dt_ms, 1.0);
     }
 }

@@ -5,12 +5,12 @@
 | Що | Значення |
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
-| Версія | `0.1.0` (FF-0 scaffold, 2026-12-09) |
-| HEAD | серія FF-0 на main: `d0983c3` scaffold · `139a606` kit wiring · handoff-коміт поверх (clean, без remote) |
-| Тікети | FF-0 `t-1796862185784492100` **done** · FF-1…FF-8 open · FF-9/FF-10 owner-gated |
+| Версія | `0.1.0` (FF-1 brain core hardening, 2026-12-09) |
+| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1-коміти поверх (clean, без remote) |
+| Тікети | FF-0 `t-1796862185784492100` **done** · FF-1 `t-1796862185903831200` **done** · FF-2…FF-8 open · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead 1, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **101 тест** ✓ · `cargo xtask wasm` ✓ (193 407 B) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **117 тестів** ✓ · `cargo xtask wasm` ✓ · bench 55.4 µs/тік (debug) |
 | Ratio | Rust 95.0% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
 | Стан | FF-0 закрито; наступні бенди FF-1…FF-10 на борді |
@@ -30,6 +30,9 @@
 - **wasm**: raw ABI `ff_init/ff_step/ff_state_json/ff_state_len`, збірка
   `cargo xtask wasm`.
 - **xtask**: `verify`, `wasm`, `loc`.
+- **FF-1 hardening**: JSON import/export коннектому, per-population LIF-параметри,
+  spike-raster ring у ядрі, `fruttyfly bench` (55.4 µs/тік debug), тести на
+  розділення запахів, APL-гальмування і DAN-драйв.
 
 ## Наступні кроки (у порядку)
 
