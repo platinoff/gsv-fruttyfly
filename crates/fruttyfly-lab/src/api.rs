@@ -37,6 +37,7 @@ pub fn router(lab: SharedLab) -> Router {
         .route("/api/lab/stimulus", post(api_stimulus))
         .route("/api/lab/affordance", post(api_affordance))
         .route("/api/lab/auto", post(api_auto))
+        .route("/api/lab/terminal", post(api_terminal))
         .route("/api/lab/reset", post(api_reset))
         .route_layer(middleware::from_fn_with_state(lab.clone(), require_token));
     Router::new()
@@ -294,6 +295,58 @@ async fn api_auto(State(lab): State<SharedLab>, Json(req): Json<AutoReq>) -> Jso
 }
 
 #[derive(Debug, Deserialize)]
+struct TerminalReq {
+    cmd: String,
+}
+
+/// Fixed sandbox commands the terminal may run. There is no arbitrary shell:
+/// the name picks one entry and the page never sends a program or arguments.
+fn sandbox_command(name: &str) -> Option<(&'static str, &'static [&'static str])> {
+    match name {
+        "cargo-check-core" => Some(("cargo", &["check", "-p", "fruttyfly-core"])),
+        "cargo-version" => Some(("cargo", &["--version"])),
+        "rustc-version" => Some(("rustc", &["--version"])),
+        _ => None,
+    }
+}
+
+async fn api_terminal(State(lab): State<SharedLab>, Json(req): Json<TerminalReq>) -> Json<Value> {
+    let Some((program, args)) = sandbox_command(&req.cmd) else {
+        return Json(json!({
+            "ok": false,
+            "error": format!("unknown sandbox command `{}`", req.cmd),
+        }));
+    };
+    let cmd = req.cmd.clone();
+    // cargo is slow and blocking: never on the async runtime.
+    let result = tokio::task::spawn_blocking(move || {
+        std::process::Command::new(program)
+            .args(args)
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+    })
+    .await;
+    let (ok, tail) = match result {
+        Ok(Ok(out)) => {
+            let mut text = String::from_utf8_lossy(&out.stderr).to_string();
+            if text.trim().is_empty() {
+                text = String::from_utf8_lossy(&out.stdout).to_string();
+            }
+            let mut lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+            let keep = lines.len().saturating_sub(8);
+            lines.drain(..keep);
+            (out.status.success(), lines.join("\n"))
+        }
+        Ok(Err(e)) => (false, format!("spawn {program}: {e}")),
+        Err(e) => (false, format!("join: {e}")),
+    };
+    match LabState::lock(&lab) {
+        Ok(mut l) => Json(l.terminal_result(&cmd, ok, &tail)),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct ResetReq {
     seed: Option<u64>,
 }
@@ -542,6 +595,33 @@ mod tests {
         let v = body_json(res).await;
         assert_eq!(v["auto_ticks_per_sec"], 20);
         assert_eq!(LabState::lock(&lab).unwrap().auto_ticks_per_sec, 20);
+    }
+
+    #[test]
+    fn sandbox_allowlist_is_closed() {
+        assert!(sandbox_command("cargo-check-core").is_some());
+        assert!(sandbox_command("cargo-version").is_some());
+        assert!(sandbox_command("rm -rf /").is_none());
+        assert!(sandbox_command("").is_none());
+    }
+
+    #[tokio::test]
+    async fn terminal_rejects_unknown_commands() {
+        let app = router(LabState::shared(1));
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/terminal")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"cmd":"powershell"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["ok"], false);
+        assert!(v["error"].as_str().unwrap().contains("unknown"));
     }
 
     #[tokio::test]

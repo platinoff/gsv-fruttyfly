@@ -239,20 +239,10 @@ function connectConsoleStream() {
 }
 async function refreshConsole() {
   if (state.sseOpen) return;
-  try {
-    const v = await getJson(`/api/lab/console?since=${state.consoleCursor}`);
-    if (!v.ok) return;
-    for (const line of v.lines) appendConsole(line);
-  } catch (e) {
-    console.error(e);
-  }
+  try { const v = await getJson(`/api/lab/console?since=${state.consoleCursor}`); if (!v.ok) return; for (const line of v.lines) appendConsole(line); } catch (e) { console.error(e); }
 }
 async function refreshRaster() {
-  try {
-    drawRaster(await getJson("/api/lab/raster?limit=120"));
-  } catch (e) {
-    console.error(e);
-  }
+  try { drawRaster(await getJson("/api/lab/raster?limit=120")); } catch (e) { console.error(e); }
 }
 async function refreshMesh() {
   try {
@@ -327,6 +317,11 @@ $("btn-sugar").onclick = async () => {
   say(`sugar -> dopamine ${fmt(v.dopamine, 3)}`);
   await refreshState();
   await refreshConsole();
+};
+$("btn-term").onclick = async () => {
+  const v = await postJson("/api/lab/terminal", { cmd: "cargo-check-core" });
+  say(v.ok ? `sandbox ok - ${v.cmd}` : `sandbox failed - ${(v.tail || v.error || "").split("\n").pop()}`);
+  await refreshState(); await refreshConsole();
 };
 $("btn-reset").onclick = async () => {
   state.trail = [];

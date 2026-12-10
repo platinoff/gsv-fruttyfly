@@ -256,6 +256,18 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **178 passed / 0 failed**; clippy clean
 - board ticket FF-17 `t-1796876643200996400` closed `done`
 
+## FE-2 evidence (done 2026-12-10)
+
+- terminal brick: `POST /api/lab/terminal` runs one fixed allowlisted command
+  (`cargo-check-core`, `cargo-version`, `rustc-version`) in the product tree,
+  logs the output tail into the console and reinforces the `console-log`
+  affordance with the outcome; there is no arbitrary shell and the page never
+  sends a program or arguments
+- live: `cargo-check-core` ok in ~3.8 s (cargo 1.100.1), the page button shows
+  `sandbox ok - cargo-check-core`, 0 console errors
+- `cargo test --workspace`: **181 passed / 0 failed**; clippy clean
+- board ticket FE-2 `t-1796877074623802500` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

@@ -214,6 +214,24 @@ impl LabState {
         json!({ "ok": true, "auto_ticks_per_sec": self.auto_ticks_per_sec })
     }
 
+    /// Record a sandbox terminal run: log it and teach the affordance policy.
+    pub fn terminal_result(&mut self, cmd: &str, ok: bool, tail: &str) -> Value {
+        self.log(
+            "term",
+            format!("sandbox `{cmd}` -> {}", if ok { "ok" } else { "failed" }),
+        );
+        for line in tail.lines().take(8) {
+            self.log("term", line.to_string());
+        }
+        // The terminal is the console-log affordance in the real world: a
+        // green sandbox run pays, a red one costs.
+        let reward = if ok { 0.5 } else { -0.25 };
+        self.organism
+            .policy
+            .reinforce(Affordance::ConsoleLog, reward);
+        json!({ "ok": ok, "cmd": cmd, "tail": tail, "reward": reward, "reinforced": "console-log" })
+    }
+
     /// Compact spike raster: per step, the indices of the neurons that spiked.
     pub fn raster_json(&self, limit: usize) -> Value {
         let brain = &self.organism.brain;
@@ -418,6 +436,19 @@ mod tests {
         assert_eq!(lab.snapshot()["auto_ticks_per_sec"], 200);
         lab.set_auto(0);
         assert_eq!(lab.snapshot()["auto_ticks_per_sec"], 0);
+    }
+
+    #[test]
+    fn terminal_result_logs_and_reinforces() {
+        let mut lab = LabState::new(3);
+        let before = lab.organism.policy.count(Affordance::ConsoleLog);
+        let v = lab.terminal_result("cargo-version", true, "cargo 1.100.0");
+        assert_eq!(v["ok"], true);
+        assert_eq!(
+            lab.organism.policy.count(Affordance::ConsoleLog),
+            before + 1
+        );
+        assert!(lab.console.iter().any(|l| l.msg.contains("cargo-version")));
     }
 
     #[tokio::test]

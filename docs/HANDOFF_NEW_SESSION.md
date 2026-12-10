@@ -89,6 +89,10 @@
   50 мс на швидкості ≥50 тіків/с, 100 мс коли auto, 1 с коли вимкнено.
 - **FF-17 fast/slow render split**: арена/крива - на кожен полінг, панель
   політики й важкий текст - не частіше 1 раза на секунду (прибирання DOM-шуму).
+- **FE-2 terminal brick**: `POST /api/lab/terminal` виконує лише фіксований
+  allowlist (`cargo check -p fruttyfly-core`, `cargo --version`,
+  `rustc --version`) у дереві продукту, логує хвіст у консоль і підкріплює
+  `console-log` affordance результатом; у лабі - кнопка Sandbox check.
 
 ## Наступні кроки (у порядку)
 
