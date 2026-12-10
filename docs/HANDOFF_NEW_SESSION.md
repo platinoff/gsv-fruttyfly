@@ -6,14 +6,14 @@
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
 | Версія | `0.1.0` (WASM-PERF band, 2026-12-10) |
-| HEAD | `410b98e` (код MB-3) + docs-коміт поверх, main у `S:/rust/gsv-fruttyfly`; локальний git без remote (FF-10 owner-gated) |
-| Тікети | FF-0…FF-8 · FF-11…FF-20 · FE-1…FE-3 · WASM-PERF-0…3 · **MESH-BRAIN MB-0…MB-3** **done** · MB-4 open · WASM-PERF-4 **blocked** (wasm-opt у цьому середовищі) · FF-9/FF-10 owner-gated |
+| HEAD | `65e3a2f` (код MB-4) + docs-коміт поверх, main у `S:/rust/gsv-fruttyfly`; локальний git без remote (FF-10 owner-gated) |
+| Тікети | FF-0…FF-8 · FF-11…FF-20 · FE-1…FE-3 · WASM-PERF-0…3 · **MESH-BRAIN MB-0…MB-4** **done** · WASM-PERF-4 **blocked** (wasm-opt у цьому середовищі) · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` (PRODUCTS.md + gsv.code-workspace), запушено на origin/main |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **218 тестів** ✓ · `cargo xtask wasm` ✓ (187 754 B) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · **mesh-forward 6/6 груп, max_err 0.0** · **mesh tick 34.6–43.3 s = 0.023–0.029 ticks/s, stop-rule за бюджетом живцем** · lab live |
-| Ratio | Rust 96.09% коду (`.rs` / `.rs+.js+.json`) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **218 тестів** ✓ · `cargo xtask wasm` ✓ (187 754 B) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · **mesh-forward 6/6 груп, max_err 0.0** · **mesh tick 34.6–43.3 s = 0.023–0.029 ticks/s, stop-rule за бюджетом живцем** · **mesh UI у браузері: 0 console errors, UI-тік 59.7 s** · lab live |
+| Ratio | Rust 95.60% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | MB-4 (MESH-BRAIN) open; решта вільних закрита; owner-gated FF-9/FF-10, blocked WASM-PERF-4 |
+| Стан | усі вільні тікети закрито (MESH-BRAIN завершено); лишились owner-gated FF-9/FF-10 і blocked WASM-PERF-4 |
 
 ## Що вже є
 
@@ -124,11 +124,16 @@
   провали вимикають mesh, далі локальні тіки (живцем: 34.6–43.3 s/тік =
   0.023–0.029 ticks/s, local_err 0.0; бюджет 1 s залатав mesh після двох
   раундів).
+- **MB-4 сторінка**: панель Mesh brain - перемикач on/off, честні лічильники
+  (last/mean ms, ticks/s, бюджет, раунди/ok/overruns, stop-latch), кнопка Mesh
+  tick (один розподілений тік з mode/wall/local_err, кнопка вимкнена під час
+  раунду) і список placement (популяція → пір). Wasm-панель не змінена й
+  лишається локальним компаратором (у браузері: 0 console errors, UI-тік
+  59.7 s = 0.017 ticks/s, local_err 0).
 
 ## Наступні кроки (у порядку)
 
-1. **MB-4** - сторінка лаби: яка популяція де живе, латентність, local/mesh toggle.
-2. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
+1. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
 
 ## Важливо
 
