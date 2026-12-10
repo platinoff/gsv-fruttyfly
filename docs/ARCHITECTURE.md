@@ -133,7 +133,7 @@ message, never a panic. `MAX_TICKS_PER_CALL = 1000` bounds one request.
 fruttyfly [--hub URL] [--seed N] <command>
   run        [--ticks N] [--verbose] [--train] [--json]
   train      [--episodes N] [--ticks N]
-  mesh       [--json]                 # live hub probe
+  mesh       [--json] [--join] [--polls N] [--interval-secs S]  # live hub probe
   lab        [--port 9781] [--allow-lan]
   connectome [--json]
   fly        [--json]                 # 20-tick warm-up snapshot
@@ -192,8 +192,8 @@ with `WebAssembly.instantiateStreaming` and read linear memory. Built by
 | Suite | Count | Covers |
 |---|---|---|
 | `fruttyfly-core` | 99 | RNG, LIF, connectome validation + JSON roundtrip + state snapshot, k-WTA, circuit activity + odour separation + APL/DAN, per-population params, raster ring, learning rule (Hebbian/STDP, compartments), bandit, body, world, organism determinism, exact checkpoints, learning + foraging benchmarks |
-| `fruttyfly-hub` | 19 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, error propagation |
+| `fruttyfly-hub` | 21 | byte ops, SHA-256 vectors, chunking, request bodies, client calls over a fake transport, mesh parsing, poll loop, error propagation |
 | `fruttyfly-lab` | 11 | state ring, tick cap, snapshot shape, reset, stimulus, router endpoints |
 | `fruttyfly-wasm` | 4 | ABI before/after init, state buffer |
-| `fruttyfly-cli` | 7 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench |
-| **total** | **140** | |
+| `fruttyfly-cli` | 8 | clap definition, defaults, global flags, bench, learn-bench, foraging-bench, mesh join/polls |
+| **total** | **143** | |

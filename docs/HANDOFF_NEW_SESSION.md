@@ -5,15 +5,15 @@
 | Що | Значення |
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
-| Версія | `0.1.0` (FF-3 foraging benchmark, 2026-12-09) |
-| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1/FF-2/FF-3-коміти поверх (clean, без remote) |
-| Тікети | FF-0 · FF-1 · FF-2 · FF-3 **done** · FF-4…FF-8 open · FF-9/FF-10 owner-gated |
+| Версія | `0.1.0` (FF-4 live hub wires, 2026-12-09) |
+| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-4-коміти поверх (clean, без remote) |
+| Тікети | FF-0…FF-4 **done** · FF-5…FF-8 · FF-11 · FF-12 open · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead 1, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **140 тестів** ✓ · `cargo xtask wasm` ✓ · bench 55.4 µs/тік (debug) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» |
-| Ratio | Rust 95.0% коду (`.rs` / `.rs+.js+.json`) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **143 тестів** ✓ · `cargo xtask wasm` ✓ · bench 55.4 µs/тік (debug) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh --join live peer #46 |
+| Ratio | Rust 96.2% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | FF-0…FF-3 закрито; наступний бенд - FF-4 (живі дроти до хабa) |
+| Стан | FF-0…FF-4 закрито; наступний бенд - FF-5 (mesh compute KC→MBON) |
 
 ## Що вже є
 
@@ -42,14 +42,18 @@
   епізодах; чесний вердикт - навчання не випереджає random walk, а learning і
   frozen ідентичні (пластичність рухає ваги, але не поведінку) - деталі й числа
   в `docs/RESEARCH.md` §7.
+- **FF-4 live hub wires**: `mesh --join --polls N` - join як `fruttyfly-sim`
+  (peer #46 на живому хабі), mesh-знімок, poll-цикл із поновленням 60-секундної
+  peer-lease; `PollStats`/`poll_round` ковтають транспортні помилки (fail-open),
+  хаб-down не вбиває локальну муху.
 
 ## Наступні кроки (у порядку)
 
-1. **FF-4** живі дроти до хабa (join/mesh/poll), fail-open доказ.
-2. **FF-5** mesh compute: KC→MBON через `weights_matvec`.
-3. **FF-6/7** лаб v2 + wasm у сторінці.
-4. **FF-8** (наступний вільний бенд) + FF-11 (homeostatic excitability).
-5. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
+1. **FF-5** mesh compute: KC→MBON через `weights_matvec`.
+2. **FF-6/7** лаб v2 + wasm у сторінці.
+3. **FF-8** (наступний вільний бенд) + FF-11 (homeostatic excitability) +
+   FF-12 (MBON→motor influence).
+4. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
 
 ## Важливо
 

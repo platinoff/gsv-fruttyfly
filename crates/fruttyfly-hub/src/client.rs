@@ -85,6 +85,26 @@ impl MeshSummary {
     }
 }
 
+/// Counters of a bounded poll loop.
+///
+/// Transport errors are data, not fatal: the fly keeps living when the hub is
+/// down (fail-open), and the loop reports what happened instead of dying.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct PollStats {
+    pub polls: u32,
+    pub tasks: u32,
+    pub idle: u32,
+    pub errors: u32,
+    pub last_error: Option<String>,
+}
+
+impl PollStats {
+    /// Every poll so far failed - the hub is unreachable.
+    pub fn hub_down(&self) -> bool {
+        self.polls > 0 && self.errors == self.polls
+    }
+}
+
 /// Hub client over any [`HubTransport`].
 pub struct HubClient<T: HubTransport> {
     transport: T,
@@ -152,6 +172,27 @@ impl<T: HubTransport> HubClient<T> {
             None | Some(Value::Null) => None,
             Some(task) => Some(task.clone()),
         })
+    }
+
+    /// One iteration of the poll loop: refreshes the lease when the hub is up,
+    /// records and swallows the error when it is not. Returns a task if any.
+    pub fn poll_round(&self, stats: &mut PollStats) -> Option<Value> {
+        stats.polls += 1;
+        match self.poll() {
+            Ok(Some(task)) => {
+                stats.tasks += 1;
+                Some(task)
+            }
+            Ok(None) => {
+                stats.idle += 1;
+                None
+            }
+            Err(e) => {
+                stats.errors += 1;
+                stats.last_error = Some(e);
+                None
+            }
+        }
     }
 
     /// `POST /api/wgpu/weights/chunk`; returns the hub's content-addressed key.
@@ -312,6 +353,39 @@ mod tests {
         client.peer_id = Some(1);
         let task = client.poll().unwrap().unwrap();
         assert_eq!(task["op"], "matmul64");
+    }
+
+    #[test]
+    fn poll_round_keeps_going_after_transport_errors() {
+        let fake = Fake::with(vec![
+            Err("connection refused".into()),
+            Ok(json!({ "ok": true, "task": null })),
+            Ok(json!({ "ok": true, "task": { "op": "matmul64" } })),
+        ]);
+        let mut client = HubClient::new(fake);
+        client.peer_id = Some(7);
+        let mut stats = PollStats::default();
+        assert_eq!(client.poll_round(&mut stats), None);
+        assert!(stats.hub_down(), "one failed poll out of one = down");
+        assert_eq!(client.poll_round(&mut stats), None);
+        assert!(!stats.hub_down(), "an idle poll is a success");
+        assert_eq!(client.poll_round(&mut stats).unwrap()["op"], "matmul64");
+        assert_eq!(stats.polls, 3);
+        assert_eq!(stats.errors, 1);
+        assert_eq!(stats.idle, 1);
+        assert_eq!(stats.tasks, 1);
+        assert_eq!(stats.last_error.as_deref(), Some("connection refused"));
+    }
+
+    #[test]
+    fn poll_round_before_join_counts_the_error() {
+        let fake = Fake::with(vec![]);
+        let client = HubClient::new(fake);
+        let mut stats = PollStats::default();
+        assert_eq!(client.poll_round(&mut stats), None);
+        assert_eq!(stats.errors, 1);
+        assert!(stats.hub_down());
+        assert!(stats.last_error.as_deref().unwrap_or("").contains("join"));
     }
 
     #[test]

@@ -81,6 +81,19 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **140 passed / 0 failed**; clippy clean
 - board ticket FF-3 `t-1796862186065673700` closed `done`
 
+## FF-4 evidence (done 2026-12-09)
+
+- CLI `mesh` grew `--join`, `--polls N`, `--interval-secs S`: joins as
+  `device_class=fruttyfly-sim`, snapshots the mesh, then polls (each poll
+  refreshes the 60 s peer lease)
+- live proof against `http://127.0.0.1:9999`: joined as peer **#46**
+  (`fruttyfly-sim`, alive), the snapshot saw #39/#45 alive+ready, 2 polls idle
+- fail-open: `PollStats` / `poll_round` count transport errors instead of
+  dying (unit-tested); a dead hub gives a clean CLI error and the fly still
+  runs locally (`run --ticks 100` -> 140 spikes)
+- `cargo test --workspace`: **143 passed / 0 failed**; clippy clean
+- board ticket FF-4 `t-1796862186145934100` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

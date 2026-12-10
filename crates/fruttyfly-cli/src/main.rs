@@ -53,6 +53,15 @@ enum Command {
         /// Machine-readable output.
         #[arg(long)]
         json: bool,
+        /// Join the live mesh as `fruttyfly-sim` before the snapshot.
+        #[arg(long)]
+        join: bool,
+        /// Poll for tasks this many times after joining (each poll refreshes the lease).
+        #[arg(long, default_value_t = 0)]
+        polls: u32,
+        /// Seconds between polls.
+        #[arg(long, default_value_t = 15)]
+        interval_secs: u64,
     },
     /// Serve the web lab.
     Lab {
@@ -134,7 +143,12 @@ async fn run(cli: Cli) -> Result<(), String> {
             json,
         } => run_fly(cli.seed, ticks, verbose, train, json),
         Command::Train { episodes, ticks } => train(cli.seed, episodes, ticks),
-        Command::Mesh { json } => mesh(&cli.hub, json),
+        Command::Mesh {
+            json,
+            join,
+            polls,
+            interval_secs,
+        } => mesh(&cli.hub, json, join, polls, interval_secs),
         Command::Lab { port, allow_lan } => lab(cli.seed, &cli.hub, port, allow_lan).await,
         Command::Connectome { json } => connectome(cli.seed, json),
         Command::Fly { json } => snapshot(cli.seed, json),
@@ -230,13 +244,71 @@ fn train(seed: u64, episodes: u32, ticks: u64) -> Result<(), String> {
     Ok(())
 }
 
-fn mesh(hub: &str, json: bool) -> Result<(), String> {
-    let client = HubClient::new(UreqTransport::new(hub.to_string()));
+fn mesh(hub: &str, json: bool, join: bool, polls: u32, interval_secs: u64) -> Result<(), String> {
+    if polls > 0 && !join {
+        return Err("--polls needs --join (a poll refreshes the joined peer lease)".into());
+    }
+    let mut client = HubClient::new(UreqTransport::new(hub.to_string()));
+    let joined = if join {
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get() as u64)
+            .unwrap_or(1);
+        let ua = format!("gsv-fruttyfly/{}", env!("CARGO_PKG_VERSION"));
+        let id = client.join("fruttyfly", &ua, fruttyfly_hub::DEVICE_CLASS, cores, 0)?;
+        println!(
+            "joined mesh as peer #{id} (device_class {})",
+            fruttyfly_hub::DEVICE_CLASS
+        );
+        Some(id)
+    } else {
+        None
+    };
     let mesh = client.mesh()?;
+    let mut poll_stats = None;
+    if polls > 0 {
+        let mut stats = fruttyfly_hub::PollStats::default();
+        for i in 0..polls {
+            match client.poll_round(&mut stats) {
+                Some(task) => println!("poll {}/{}: task {}", i + 1, polls, task),
+                None => println!(
+                    "poll {}/{}: {}",
+                    i + 1,
+                    polls,
+                    stats
+                        .last_error
+                        .as_deref()
+                        .unwrap_or("idle (lease refreshed)")
+                ),
+            }
+            if i + 1 < polls && interval_secs > 0 {
+                std::thread::sleep(std::time::Duration::from_secs(interval_secs));
+            }
+        }
+        if !json {
+            if stats.hub_down() {
+                println!(
+                    "hub unreachable after {} polls - the fly keeps living locally (fail-open)",
+                    stats.polls
+                );
+            } else {
+                println!(
+                    "poll loop: {} polls, {} tasks, {} idle, {} errors",
+                    stats.polls, stats.tasks, stats.idle, stats.errors
+                );
+            }
+        }
+        poll_stats = Some(stats);
+    }
     if json {
+        let v = serde_json::json!({
+            "hub": hub,
+            "joined_peer_id": joined,
+            "mesh": serde_json::to_value(&mesh).map_err(|e| e.to_string())?,
+            "polls": poll_stats,
+        });
         println!(
             "{}",
-            serde_json::to_string_pretty(&mesh).map_err(|e| e.to_string())?
+            serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
         );
         return Ok(());
     }
@@ -478,7 +550,38 @@ mod tests {
         .unwrap();
         assert_eq!(cli.seed, 42);
         assert_eq!(cli.hub, "http://127.0.0.1:9999");
-        assert!(matches!(cli.command, Command::Mesh { json: true }));
+        assert!(matches!(
+            cli.command,
+            Command::Mesh {
+                json: true,
+                join: false,
+                polls: 0,
+                interval_secs: 15
+            }
+        ));
+    }
+
+    #[test]
+    fn mesh_parses_join_and_polls() {
+        let cli = Cli::try_parse_from([
+            "fruttyfly",
+            "mesh",
+            "--join",
+            "--polls",
+            "2",
+            "--interval-secs",
+            "1",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Mesh {
+                json: false,
+                join: true,
+                polls: 2,
+                interval_secs: 1
+            }
+        ));
     }
 
     #[test]

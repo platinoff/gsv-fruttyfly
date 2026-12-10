@@ -58,7 +58,7 @@ cargo run -p fruttyfly-cli -- run --ticks 300 --train
 cargo run -p fruttyfly-cli -- bench --ticks 5000
 cargo run -p fruttyfly-cli -- learn-bench --seeds 5 --ticks 3000
 cargo run -p fruttyfly-cli -- foraging-bench --seeds 5 --episodes 10 --ticks 300
-cargo run -p fruttyfly-cli -- mesh
+cargo run -p fruttyfly-cli -- mesh --join --polls 2
 cargo run -p fruttyfly-cli -- lab --port 9781     # open http://127.0.0.1:9781/
 ```
 

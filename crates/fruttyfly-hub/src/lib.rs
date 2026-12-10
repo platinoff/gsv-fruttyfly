@@ -11,7 +11,7 @@ pub mod client;
 pub mod ops;
 pub mod transport;
 
-pub use client::{HubClient, MeshSummary, PeerRow};
+pub use client::{HubClient, MeshSummary, PeerRow, PollStats};
 pub use transport::{HubTransport, UreqTransport};
 
 /// Default hub address on this box.
