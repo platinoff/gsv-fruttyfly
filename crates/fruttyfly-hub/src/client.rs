@@ -41,6 +41,95 @@ impl PeerRow {
     }
 }
 
+/// One peer load row from the mesh `capability` array.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CapabilityRow {
+    pub peer_id: u64,
+    pub adapter: String,
+    pub device_class: String,
+    pub alive: bool,
+    pub mflops_max: f64,
+    pub ops_per_sec_max: f64,
+    pub claimed_now: u64,
+    pub concurrent_limit: u64,
+    pub within_quota: bool,
+    pub last_task: Option<String>,
+}
+
+impl CapabilityRow {
+    fn from_wire(v: &Value) -> Option<Self> {
+        Some(Self {
+            peer_id: v.get("peer_id")?.as_u64()?,
+            adapter: v
+                .get("adapter")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            device_class: v
+                .get("device_class")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+                .to_string(),
+            alive: v.get("alive").and_then(Value::as_bool).unwrap_or(false),
+            mflops_max: v.get("mflops_max").and_then(Value::as_f64).unwrap_or(0.0),
+            ops_per_sec_max: v
+                .get("ops_per_sec_max")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0),
+            claimed_now: v.get("claimed_now").and_then(Value::as_u64).unwrap_or(0),
+            concurrent_limit: v
+                .get("concurrent_limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(1),
+            within_quota: v
+                .get("within_quota")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            last_task: v
+                .get("last_task")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        })
+    }
+}
+
+/// Host and cluster load from `GET /api/sys/metrics`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct SysLoad {
+    pub cpu_pct: f64,
+    pub ram_load_pct: f64,
+    pub ram_used_mb: f64,
+    pub ram_total_mb: f64,
+    pub disk_free_gb: f64,
+    pub disk_used_pct: f64,
+    pub mesh_alive: u64,
+    pub mesh_cores_alive: u64,
+    pub mesh_device_gb_alive: u64,
+}
+
+impl SysLoad {
+    /// Parse the hub wire tolerantly: missing sections are zero, never an error.
+    pub fn from_wire(v: &Value) -> Self {
+        let empty = Value::Null;
+        let hub = v.get("hub").unwrap_or(&empty);
+        let mesh = v.get("mesh").unwrap_or(&empty);
+        let num = |o: &Value, k: &str| o.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        let count = |o: &Value, k: &str| o.get(k).and_then(Value::as_u64).unwrap_or(0);
+        Self {
+            cpu_pct: num(hub, "cpu_pct"),
+            ram_load_pct: num(hub, "ram_load_pct"),
+            ram_used_mb: num(hub, "ram_used_mb"),
+            ram_total_mb: num(hub, "ram_total_mb"),
+            disk_free_gb: num(hub, "disk_free_gb"),
+            disk_used_pct: num(hub, "disk_used_pct"),
+            mesh_alive: count(mesh, "alive"),
+            mesh_cores_alive: count(mesh, "cores_alive"),
+            mesh_device_gb_alive: count(mesh, "device_gb_alive"),
+        }
+    }
+}
+
 /// Compact view of the mesh wire the fly cares about.
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
 pub struct MeshSummary {
@@ -50,6 +139,7 @@ pub struct MeshSummary {
     pub done: u64,
     pub failed: u64,
     pub best_peer: Option<u64>,
+    pub capability: Vec<CapabilityRow>,
 }
 
 impl MeshSummary {
@@ -61,6 +151,11 @@ impl MeshSummary {
             .map(|rows| rows.iter().filter_map(PeerRow::from_wire).collect())
             .unwrap_or_default();
         let count = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
+        let capability = v
+            .get("capability")
+            .and_then(Value::as_array)
+            .map(|rows| rows.iter().filter_map(CapabilityRow::from_wire).collect())
+            .unwrap_or_default();
         Self {
             peers,
             queued: count("queued"),
@@ -71,6 +166,7 @@ impl MeshSummary {
                 .get("best_peer")
                 .and_then(|b| b.get("peer_id"))
                 .and_then(Value::as_u64),
+            capability,
         }
     }
 
@@ -231,6 +327,12 @@ impl<T: HubTransport> HubClient<T> {
     pub fn mesh(&self) -> Result<MeshSummary, String> {
         let v = self.transport.get("/api/wgpu/mesh")?;
         Ok(MeshSummary::from_wire(&v))
+    }
+
+    /// `GET /api/sys/metrics` parsed into host + cluster load.
+    pub fn system(&self) -> Result<SysLoad, String> {
+        let v = self.transport.get("/api/sys/metrics")?;
+        Ok(SysLoad::from_wire(&v))
     }
 
     /// `GET /api/wgpu/task/result?group=...` - the verified shard vectors.
@@ -432,6 +534,55 @@ mod tests {
         assert_eq!(s.alive(), 0);
         assert_eq!(s.queued, 0);
         assert_eq!(s.best_peer, None);
+        assert!(s.capability.is_empty());
+    }
+
+    #[test]
+    fn capability_rows_parse() {
+        let wire = json!({
+            "peers": [],
+            "capability": [
+                { "peer_id": 39, "adapter": "arm/bifrost", "device_class": "phone", "alive": true,
+                  "mflops_max": 61.68, "ops_per_sec_max": 117.65, "claimed_now": 0,
+                  "concurrent_limit": 1, "within_quota": true, "last_task": "mt-1" },
+                { "peer_id": 45, "alive": true }
+            ]
+        });
+        let s = MeshSummary::from_wire(&wire);
+        assert_eq!(s.capability.len(), 2);
+        assert_eq!(s.capability[0].peer_id, 39);
+        assert!((s.capability[0].mflops_max - 61.68).abs() < 1e-9);
+        assert_eq!(s.capability[0].last_task.as_deref(), Some("mt-1"));
+        // missing fields default instead of dropping the row
+        assert_eq!(s.capability[1].concurrent_limit, 1);
+        assert_eq!(s.capability[1].last_task, None);
+    }
+
+    #[test]
+    fn sys_load_parses_host_and_cluster() {
+        let wire = json!({
+            "ok": true,
+            "hub": { "cpu_pct": 17.7, "ram_load_pct": 79, "ram_used_mb": 5995, "ram_total_mb": 7560,
+                     "disk_free_gb": 25.8, "disk_used_pct": 84.8 },
+            "mesh": { "alive": 3, "cores_alive": 28, "device_gb_alive": 8 }
+        });
+        let s = SysLoad::from_wire(&wire);
+        assert!((s.cpu_pct - 17.7).abs() < 1e-9);
+        assert_eq!(s.ram_total_mb, 7560.0);
+        assert_eq!(s.mesh_alive, 3);
+        assert_eq!(s.mesh_cores_alive, 28);
+        // tolerant of a partial wire
+        assert_eq!(SysLoad::from_wire(&json!({})), SysLoad::default());
+    }
+
+    #[test]
+    fn system_gets_the_metrics_path() {
+        let fake = Fake::with(vec![Ok(json!({ "hub": { "cpu_pct": 1.0 } }))]);
+        let client = HubClient::new(fake);
+        let s = client.system().unwrap();
+        assert_eq!(s.cpu_pct, 1.0);
+        let calls = client.transport.calls();
+        assert_eq!(calls[0].1, "/api/sys/metrics");
     }
 
     #[test]

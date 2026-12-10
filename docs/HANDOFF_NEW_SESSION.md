@@ -5,13 +5,13 @@
 | Що | Значення |
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
-| Версія | `0.1.0` (FF-14 wall reflex, 2026-12-09) |
-| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-8 + FF-11…FF-14-коміти поверх (clean, без remote) |
-| Тікети | FF-0…FF-8 · FF-11…FF-14 **done** · FF-9/FF-10 owner-gated |
+| Версія | `0.1.0` (FF-15 speed slider + cluster load, 2026-12-10) |
+| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-8 + FF-11…FF-15-коміти поверх (clean, без remote) |
+| Тікети | FF-0…FF-8 · FF-11…FF-15 **done** · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **175 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~80-100 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto live · CLI checkpoint/watch smoke |
-| Ratio | Rust 95.2% коду (`.rs` / `.rs+.js+.json`) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **178 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~80-100 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto/slider/load live · CLI checkpoint/watch smoke |
+| Ratio | Rust 95.0% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
 | Стан | усі FF-тікети FF-0…FF-8, FF-11…FF-14 закрито; лишились owner-gated FF-9/FF-10 |
 
@@ -81,6 +81,10 @@
   компоненти), тож муха відскакує всередину арени замість того, щоб тертись
   уздовж стіни. Random walk виграв найбільше (1000-тік 6 food: 4.0 → 9.2),
   мозковий політ лишився 4.6 - рефлекс виправив буксування, не слабку політику.
+- **FF-15 speed slider + cluster load**: повзунок 0..200 тіків/с до
+  `POST /api/lab/auto`; панель навантаження - CPU/RAM/disk хаба і per-peer mesh
+  load (MFLOPS, claimed/limit, quota) через нові парсери `SysLoad` і
+  `CapabilityRow` (fail-open, коли хаб недоступний).
 
 ## Наступні кроки (у порядку)
 

@@ -187,6 +187,9 @@ async fn api_mesh(State(lab): State<SharedLab>) -> Json<Value> {
         hub.clone(),
         std::time::Duration::from_secs(3),
     ));
+    // Host/cluster load is best-effort: the mesh snapshot alone still renders
+    // when /api/sys/metrics is slow or missing (fail-open).
+    let sys = client.system().ok();
     match client.mesh() {
         Ok(m) => Json(json!({
             "ok": true,
@@ -198,6 +201,8 @@ async fn api_mesh(State(lab): State<SharedLab>) -> Json<Value> {
             "done": m.done,
             "failed": m.failed,
             "best_peer": m.best_peer,
+            "sys": sys,
+            "capability": m.capability,
             "peers": m.peers.iter().map(|p| json!({
                 "peer_id": p.peer_id,
                 "adapter": p.adapter,

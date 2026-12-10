@@ -218,6 +218,20 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **175 passed / 0 failed**; clippy clean
 - board ticket FF-14 `t-1796874743113345300` closed `done`
 
+## FF-15 evidence (done 2026-12-10)
+
+- owner ask: a speed slider plus cluster load, to start
+- speed slider (0..200 ticks/s) bound to `POST /api/lab/auto`; the label and
+  the Auto button follow the server rate
+- cluster-load panel: hub CPU / RAM / disk bars and per-peer mesh load
+  (mflops, claimed/limit, quota) from the new hub-client parsers for
+  `GET /api/sys/metrics` (`SysLoad`) and the mesh `capability` rows
+  (`CapabilityRow`), fail-open when the hub is down
+- live on :9781: slider 80 -> server rate 80, load panel shows real numbers
+  (cpu 23%, ram 80% 5.9/7.4 GiB, disk 85%, 3 peers), 0 console errors
+- `cargo test --workspace`: **178 passed / 0 failed**; clippy clean
+- board ticket FF-15 `t-1796875274856234200` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

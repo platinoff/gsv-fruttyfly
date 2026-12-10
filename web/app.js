@@ -186,6 +186,9 @@ function renderState(s) {
   const auto = s.auto_ticks_per_sec || 0;
   $("btn-auto").textContent = auto > 0 ? `Auto ${auto}/s ON` : "Auto life";
   $("btn-auto").classList.toggle("good", auto > 0);
+  const slider = $("auto-rate");
+  if (document.activeElement !== slider) slider.value = auto;
+  $("auto-rate-val").textContent = auto;
   $("br-neurons").textContent = s.brain.neurons;
   $("br-edges").textContent = s.brain.edges;
   $("br-plastic").textContent = s.brain.plastic;
@@ -263,9 +266,10 @@ async function refreshMesh() {
     const m = await getJson("/api/lab/mesh");
     const box = $("mesh");
     if (!m.ok) {
-      box.innerHTML = `<span class="muted">hub ${m.hub} unreachable - fly keeps living locally (${m.error})</span>`;
+      box.innerHTML = `<span class="muted">hub ${m.hub} unreachable - fly keeps living locally (${m.error})</span>`; $("load").innerHTML = '<span class="muted">host load unavailable (hub down)</span>';
       return;
     }
+    renderLoad(m);
     const peers = (m.peers || [])
       .map(
         (p) =>
@@ -273,10 +277,25 @@ async function refreshMesh() {
       )
       .join("");
     box.innerHTML =
-      `<div>hub ${m.hub}</div><div>alive ${m.alive} - ready ${m.ready_alive} - queued ${m.queued} - done ${m.done} - failed ${m.failed}</div>${peers || '<div class="muted">no peers</div>'}`;
+      `<div>hub ${m.hub}</div><div>alive ${m.alive} - ready ${m.ready_alive} - queued ${m.queued} - claimed ${m.claimed} - done ${m.done} - failed ${m.failed}</div>${peers || '<div class="muted">no peers</div>'}`;
   } catch (e) {
     $("mesh").textContent = String(e);
   }
+}
+
+function loadBar(label, pct, extra) {
+  const p = Math.max(0, Math.min(100, pct || 0));
+  return `<div style="margin:3px 0"><div style="font-size:10px">${label} ${p.toFixed(0)}% ${extra || ""}</div><div class="bar"><i style="width:${p}%"></i></div></div>`;
+}
+function renderLoad(m) {
+  const s = m.sys, box = $("load");
+  if (!s) { box.innerHTML = '<span class="muted">host load unavailable (hub down)</span>'; return; }
+  const caps = (m.capability || []).filter((c) => c.alive).map((c) =>
+    `<div class="peer"><span><i class="dot alive"></i>#${c.peer_id} ${c.device_class}</span><span>${fmt(c.mflops_max, 1)} MF - ${c.claimed_now}/${c.concurrent_limit}${c.within_quota ? "" : " - quota"}</span></div>`
+  ).join("");
+  box.innerHTML = loadBar("hub cpu", s.cpu_pct) + loadBar("hub ram", s.ram_load_pct, `${(s.ram_used_mb / 1024).toFixed(1)}/${(s.ram_total_mb / 1024).toFixed(1)} GiB`) +
+    loadBar("hub disk", s.disk_used_pct, `${fmt(s.disk_free_gb, 1)} GiB free`) +
+    `<div style="margin-bottom:4px">cluster ${s.mesh_alive} alive - ${s.mesh_cores_alive} cores - ${s.mesh_device_gb_alive} GiB device</div>` + (caps || '<div class="muted">no alive peers</div>');
 }
 // --- controls ------------------------------------------------------------
 function say(msg) {
@@ -293,6 +312,12 @@ $("btn-auto").onclick = async () => {
   const on = state.last && state.last.auto_ticks_per_sec > 0;
   const v = await postJson("/api/lab/auto", { ticks_per_sec: on ? 0 : 20 });
   say(v.auto_ticks_per_sec > 0 ? `auto life on - ${v.auto_ticks_per_sec} ticks/s` : "auto life off");
+  await refreshState();
+};
+$("auto-rate").oninput = () => { $("auto-rate-val").textContent = $("auto-rate").value; };
+$("auto-rate").onchange = async () => {
+  const v = await postJson("/api/lab/auto", { ticks_per_sec: parseInt($("auto-rate").value, 10) || 0 });
+  say(v.auto_ticks_per_sec > 0 ? `speed ${v.auto_ticks_per_sec}/s` : "auto life off");
   await refreshState();
 };
 $("btn-tick").onclick = () => tick(1);

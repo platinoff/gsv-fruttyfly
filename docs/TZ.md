@@ -67,7 +67,7 @@ LLM-інференсу і **не** повна симуляція мозку му
 | **N4 Fail-open хаб** | Недоступний хаб → локальна муха працює, лаб показує помилку, CLI повертає `Result` |
 | **N5 Обмежені ресурси** | Консоль ring 400; ≤1000 тіків на HTTP-виклик; чанки ≤16 MiB (ліміт хабa) |
 | **N6 Безпека** | Без секретів у дереві; лаб loopback за замовчуванням; MCP лише folder-scope; без тунелів; `:8091` не чіпати |
-| **N7 Гейти** | `cargo fmt --all -- --check` · `cargo clippy --all-targets -- -D warnings` · `cargo test` (175) · `cargo xtask wasm` · `fruttyfly bench` · `fruttyfly learn-bench` · `fruttyfly foraging-bench` · `fruttyfly mesh --join` · `fruttyfly mesh-compute` · `fruttyfly lab` |
+| **N7 Гейти** | `cargo fmt --all -- --check` · `cargo clippy --all-targets -- -D warnings` · `cargo test` (178) · `cargo xtask wasm` · `fruttyfly bench` · `fruttyfly learn-bench` · `fruttyfly foraging-bench` · `fruttyfly mesh --join` · `fruttyfly mesh-compute` · `fruttyfly lab` |
 
 ## 5. Архітектура
 

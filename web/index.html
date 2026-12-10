@@ -77,6 +77,10 @@
         <button id="btn-reset" title="restart the fly from the seed">Reset</button>
       </div>
       <div id="action" class="muted mono" style="font-size:11px;margin-top:6px">ready - press Auto life to watch the fly live</div>
+      <div class="row" style="align-items:center">
+        <label class="muted mono" for="auto-rate" style="font-size:11px">speed <span id="auto-rate-val">20</span>/s</label>
+        <input id="auto-rate" type="range" min="0" max="200" step="5" value="20" style="flex:1;min-width:120px">
+      </div>
     </div>
     <div class="panel">
       <h2>Learning curve (reward window)</h2>
@@ -116,6 +120,7 @@
     </div>
     <div class="panel">
       <h2>Wires to hub and devices</h2>
+      <div id="load" class="mesh muted">probing load...</div>
       <div id="mesh" class="mesh muted">probing...</div>
     </div>
     <div class="panel">
