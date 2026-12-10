@@ -361,6 +361,21 @@ buffer and `kwta_in_place` uses O(n) selection on a copy kept in neuron order:
 native bench went **83.8 -> 70.8 us/tick** (~15 %). Cumulative: -6.2 % size,
 ~17 % faster wasm (noisy).
 
+## MESH-BRAIN band (planned 2026-12-10)
+
+Owner: the fly should use the wgpu peer cluster and place its neurons on the
+peers. Honest frame: the mesh round-trip is seconds-scale (FF-5 measured
+6-19 s for one 8x64 slab), so full placement is a latency experiment, not a
+speedup - the local brain stays the default and the fallback.
+
+- **MB-1** placement map (populations -> peers, greedy fail-loud, local fallback)
+- **MB-2** distributed forward (weight shards via `weights_matvec_block`,
+  gather partial currents, assemble spikes, `max_err` vs local)
+- **MB-3** mesh tick loop with a latency budget and an honest stop rule
+- **MB-4** page view (which population lives where, latency, local/mesh toggle)
+
+Epic **MB-0** on the board.
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.
