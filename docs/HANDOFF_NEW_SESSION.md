@@ -10,8 +10,8 @@
 | Тікети | FF-0…FF-8 · FF-11…FF-17 **done** · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **188 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~80-100 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto/slider/load/terminal/coding live · CLI checkpoint/watch/worker smoke |
-| Ratio | Rust 95.3% коду (`.rs` / `.rs+.js+.json`) |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **190 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~84 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto/slider/load/terminal/coding live · CLI checkpoint/watch/worker smoke |
+| Ratio | Rust 95.4% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
 | Стан | усі FF-тікети FF-0…FF-8, FF-11…FF-17 закрито; лишились owner-gated FF-9/FF-10 |
 
@@ -102,6 +102,11 @@
   символічний патч для крихітного Rust-крейта в `target/fly-sandbox`, реальний
   `cargo test` платить арму (+1/-0.5); живцем за 6 раундів бандіт зійшовся на
   mesh-compute v 1.00 (вивчення арму, не генерація коду).
+- **FF-18 chemotaxis reflex**: порівняння запаху попереду/ліворуч/праворуч і
+  обмежений turn-bias - муха тепер справді йде на їжу (learn-bench reward
+  0.2 → 2.8, meals 4 → 56; на 1000 тіках вона виграє у random walk за всіх
+  щільностей, одна строка - «learning leads»). Це сенсорний рефлекс, не
+  навчання MB - чесно зафіксовано в RESEARCH §7.
 
 ## Наступні кроки (у порядку)
 

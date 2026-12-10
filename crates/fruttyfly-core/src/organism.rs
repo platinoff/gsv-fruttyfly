@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::body::Body;
+use crate::body::{Body, ARENA_HALF};
 use crate::circuits::{BrainState, FlyBrain, MBON};
 use crate::learning::{
     compartment_dopamine, Affordance, CapabilityPolicy, RewardBaseline, ThreeFactorRule,
@@ -132,6 +132,9 @@ impl Organism {
         // trajectory depend on the seed even before valence kicks in.
         let mut motor = brain_tick.motor;
         motor.turn = (motor.turn + (self.rng.next_f32() - 0.5) * 0.8).clamp(-1.0, 1.0);
+        // Chemotaxis reflex: steer toward the stronger odour side (sensory,
+        // not mushroom-body learning).
+        motor.turn = (motor.turn + self.chemotaxis_turn()).clamp(-1.0, 1.0);
         self.body.step(motor, BODY_DT_S);
         let reward = self.world.eat(self.body.x, self.body.y, EAT_RADIUS);
         if reward > 0.0 {
@@ -192,6 +195,26 @@ impl Organism {
         self.brain.stimulate_reward(dopamine);
         self.policy.reinforce(self.current_affordance, reward);
         dopamine
+    }
+
+    /// Odour sum sampled `dist` ahead of `angle` (clamped to the arena).
+    fn odor_ahead(&self, angle: f32, dist: f32) -> f32 {
+        let x = (self.body.x + angle.cos() * dist).clamp(-ARENA_HALF, ARENA_HALF);
+        let y = (self.body.y + angle.sin() * dist).clamp(-ARENA_HALF, ARENA_HALF);
+        self.world.odor_at(x, y).iter().sum()
+    }
+
+    /// Turn bias from comparing odour at the heading with left/right probes.
+    ///
+    /// This is a reflex (antennal comparison -> descending steering), not the
+    /// learned mushroom-body path: it is what makes the fly seek food at all.
+    fn chemotaxis_turn(&self) -> f32 {
+        const PROBE: f32 = 0.15;
+        const ANGLE: f32 = 0.6;
+        let h = self.body.heading;
+        let left = self.odor_ahead(h + ANGLE, PROBE);
+        let right = self.odor_ahead(h - ANGLE, PROBE);
+        ((left - right) * 3.0).clamp(-1.0, 1.0) * 0.6
     }
 
     /// Run `n` ticks and return the reports.
@@ -476,6 +499,45 @@ mod tests {
             }
         }
         assert!(differs, "learned weights never changed the motor command");
+    }
+
+    #[test]
+    fn chemotaxis_points_at_the_stronger_side() {
+        let mut org = Organism::new(3);
+        org.world = World::new(1.0, 2);
+        org.body.heading = 0.0;
+        assert_eq!(org.chemotaxis_turn(), 0.0, "no odour, no bias");
+        org.world.food.push(crate::world::Food {
+            x: 0.0,
+            y: 0.8,
+            amount: 1.0,
+            odor: 0,
+        });
+        assert!(
+            org.chemotaxis_turn() > 0.0,
+            "food on the left must turn left"
+        );
+        org.world.food[0].y = -0.8;
+        assert!(
+            org.chemotaxis_turn() < 0.0,
+            "food on the right must turn right"
+        );
+    }
+
+    #[test]
+    fn fly_approaches_food_odour() {
+        let mut org = Organism::new(3);
+        org.world = World::new(1.0, 2);
+        org.world.food.push(crate::world::Food {
+            x: 0.0,
+            y: 0.8,
+            amount: 1.0,
+            odor: 0,
+        });
+        let start = org.body.distance_to(0.0, 0.8);
+        org.run(300);
+        let end = org.body.distance_to(0.0, 0.8);
+        assert!(end < start, "start {start:.3} end {end:.3}: no approach");
     }
 
     #[test]

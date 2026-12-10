@@ -156,9 +156,9 @@ are alive; the slab lane itself works regardless (numbers in §7).
 
 | Metric | Value |
 |---|---|
-| Organism tick | **80.2 us/tick** (2026-12-09) |
-| Throughput | **12,462 ticks/s** |
-| 5000 ticks | 0.401 s |
+| Organism tick | **83.8 us/tick** (2026-12-10) |
+| Throughput | **11,933 ticks/s** |
+| 5000 ticks | 0.419 s |
 
 The number is dominated by box load, not by the model: runs on 2026-12-09
 measured 80-100 us/tick, and the same binary measured 55.4 us/tick on
@@ -175,14 +175,13 @@ costs ~5-10 ms of CPU in debug, so thousands of flies could run on one hub.
 
 | Arm | Reward | Meals | Weight drift |
 |---|---|---|---|
-| learning | 0.200 | 4 | 0.0369 |
-| frozen control | 0.200 | 4 | 0.0000 |
+| learning | 2.800 | 56 | 0.2452 |
+| frozen control | 2.800 | 56 | 0.0000 |
 
-Verdict: **no clear effect** at this scale. Plasticity demonstrably changes
-the weights (drift 0.0369 vs 0 after the FF-12 learning-rate tune), but does
-not yet improve foraging within 3000 ticks. Reported as-is; FF-3 owns the
-longer/varied benchmark and a learning-rate sweep. No claim beyond these
-numbers.
+Verdict: **no clear effect** at this scale (the trained and frozen arms eat the
+same 56 meals). Plasticity demonstrably changes the weights (drift 0.2452 vs
+0), but the chemotaxis reflex - not learning - is what finds the food now.
+No claim beyond these numbers.
 
 ### Foraging benchmark (FF-3, 2026-12-09)
 
@@ -194,12 +193,15 @@ and 6 food patches; reward is the mean per run over 5 seeds.
 
 | Food | Learn 300 | Frozen 300 | Random 300 | Learn 1000 | Frozen 1000 | Random 1000 |
 |---|---|---|---|---|---|---|
-| 1 | 0.000 | 0.000 | 0.400 | 0.400 | 0.400 | 2.000 |
-| 3 | 1.200 | 1.200 | 2.200 | 2.400 | 2.400 | 5.200 |
-| 6 | 2.000 | 1.800 | 4.150 | 4.600 | 4.600 | 9.200 |
+| 1 | 0.800 | 0.800 | 0.400 | 6.800 | 6.800 | 2.000 |
+| 3 | 2.200 | 2.200 | 2.200 | 10.600 | 10.200 | 5.200 |
+| 6 | 3.000 | 3.000 | 4.150 | 14.150 | 13.250 | 9.200 |
 
-Verdicts (5% band): **baseline ahead** at every density and both horizons.
-Learning never leads.
+Verdicts (5% band): at 300 ticks - **no clear effect** at 1 and 3 patches,
+**baseline ahead** at 6; at 1000 ticks - **no clear effect** at 1 and 3,
+**learning leads** at 6 (14.150 vs the 13.250 frozen baseline). Over 1000
+ticks the trained fly now beats the random walk at every density - the
+chemotaxis reflex (FF-18) is what makes that possible.
 
 Reward curve, 300 ticks, episodes 1..10 (frozen is identical to learn in
 every entry, so it is not repeated):
@@ -225,12 +227,13 @@ Two facts are reported as-is:
    simulated ticks. FF-12 rebuilt the MBON -> motor readout and split the
    arms at 6 patches / 300 ticks (update below).
 
-Honest reading: within this model the fly explores more slowly than a random
-walk (slow heading drift, ends up pinned at the arena wall), Kenyon cells
-burst mainly near food, and whatever the mushroom body changes does not
-survive the MBON -> motor bottleneck. This is a statement about the model,
-not about real flies. Follow-ups: FF-11 (homeostatic excitability) and the
-motor-influence ticket opened from this report.
+Honest reading: before FF-18 the fly explored more slowly than a random walk
+(slow heading drift, pinned at the arena wall), Kenyon cells burst mainly near
+food, and whatever the mushroom body changed did not survive the MBON ->
+motor bottleneck. Since FF-18 the chemotaxis reflex steers the fly up the
+odour gradient, so it out-forages the random walk; the learning delta on top
+of that reflex is still small. This is a statement about the model, not about
+real flies.
 
 **FF-12 update (2026-12-09):** the MBON -> motor readout was rebuilt
 (approach MBONs excite the forward unit, avoid MBONs hit the brake, the brake
@@ -246,6 +249,13 @@ most - 1000-tick reward at 6 patches rose 4.000 -> 9.200 - while the fly's
 brain-driven walk stays at 4.600: its heading ring keeps steering it back
 into the wall. The reflex fixed the observed "sliding along the wall", not
 the fly's weak exploration policy.
+
+**FF-18 update (2026-12-10):** a chemotaxis reflex (odour sampled at the
+heading vs ±0.6 rad probes, bounded turn bias) makes the fly actually seek
+food: learn-bench reward 0.200 -> 2.800 and the 1000-tick foraging reward now
+exceeds the random walk at every density. This is a sensory reflex, not
+mushroom-body learning - the trained-vs-frozen gap stays small (one row
+reaches "learning leads"). No quality claims.
 
 ### Mesh compute: KC->MBON slab (FF-5, 2026-12-09)
 

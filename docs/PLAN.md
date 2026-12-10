@@ -295,6 +295,20 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-18 evidence (done 2026-12-10)
+
+- owner: what is the fly supposed to do? It walked straight and pinned at the
+  walls instead of seeking food
+- chemotaxis reflex in `Organism::tick`: odour sampled at the heading vs
+  ±0.6 rad probes, bounded turn bias - a sensory reflex, not MB learning
+- tests: `chemotaxis_points_at_the_stronger_side`, `fly_approaches_food_odour`
+- measured: learn-bench reward 0.200 -> 2.800 and meals 4 -> 56; 1000-tick
+  foraging now beats the random walk at every density and one row reaches
+  "learning leads" (6 patches: 14.150 vs 13.250 frozen). The reflex, not
+  learning, is the big win - stated honestly in RESEARCH §7.
+- `cargo test --workspace`: **190 passed / 0 failed**; clippy clean
+- board ticket FF-18 `t-1796905802572937000` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.
