@@ -38,6 +38,20 @@ pub fn weights_matvec_body(tensor: &str, shards: usize, x: &[f32]) -> Value {
     })
 }
 
+/// Body for `POST /api/wgpu/task/enqueue` of a multi-tensor
+/// `weights_matvec_block` task (MB-2: the distributed forward ships several
+/// population slabs in one group).
+pub fn weights_matvec_block_body(items: &[(&str, &[f32])], shards: usize) -> Value {
+    json!({
+        "op": "weights_matvec_block",
+        "shards": shards.max(1),
+        "items": items
+            .iter()
+            .map(|(tensor, x)| json!({ "tensor": tensor, "x": x }))
+            .collect::<Vec<_>>(),
+    })
+}
+
 /// Body for `POST /api/wgpu/weights/register_tensor`.
 pub fn register_tensor_body(name: &str, dims: &[u64], chunks: &[String]) -> Value {
     json!({
@@ -161,6 +175,19 @@ mod tests {
         assert_eq!(b["x"][0], 1.0);
         // shards are clamped to at least one
         assert_eq!(weights_matvec_body("t", 0, &[1.0])["shards"], 1);
+    }
+
+    #[test]
+    fn block_body_carries_every_item() {
+        let x = [0.5f32, 1.0];
+        let b = weights_matvec_block_body(&[("fruttyfly.kc_mbon", &x), ("fruttyfly.other", &x)], 2);
+        assert_eq!(b["op"], "weights_matvec_block");
+        assert_eq!(b["shards"], 2);
+        let items = b["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["tensor"], "fruttyfly.kc_mbon");
+        assert_eq!(items[0]["x"][1], 1.0);
+        assert_eq!(weights_matvec_block_body(&[], 0)["shards"], 1);
     }
 
     #[test]
