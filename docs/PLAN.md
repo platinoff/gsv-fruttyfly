@@ -309,6 +309,19 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **190 passed / 0 failed**; clippy clean
 - board ticket FF-18 `t-1796905802572937000` closed `done`
 
+## FF-19 evidence (done 2026-12-10)
+
+- the lab keeps the fly between restarts: `POST /api/lab/checkpoint
+  {action: save|load}` writes/reads the full v2 checkpoint at
+  `target/lab-fly-checkpoint.json`, logs it to the console, and rejects
+  unknown actions
+- page buttons Save / Load; state test saves at t30, ticks to t70 and loads
+  back to t30
+- live on :9781: saved at t40, ticked to t100, load restored t40; `nuke`
+  rejected with a clear error
+- `cargo test --workspace`: **192 passed / 0 failed**; clippy clean
+- board ticket FF-19 `t-1796908678354799500` closed `done`
+
 ## Working agreements
 
 - One ticket per session slice; claim on the board, close with command evidence.

@@ -43,6 +43,8 @@ pub struct LabState {
     pub wasm_path: String,
     /// Autonomous life rate in ticks per second (0 = manual only).
     pub auto_ticks_per_sec: u32,
+    /// Where the lab keeps the fly between restarts.
+    pub checkpoint_path: String,
     seq: u64,
     events: broadcast::Sender<ConsoleLine>,
 }
@@ -63,6 +65,7 @@ impl LabState {
             token: None,
             wasm_path: "web/fruttyfly_wasm.wasm".to_string(),
             auto_ticks_per_sec: 0,
+            checkpoint_path: "target/lab-fly-checkpoint.json".to_string(),
             seq: 0,
             events,
         };
@@ -230,6 +233,50 @@ impl LabState {
             .policy
             .reinforce(Affordance::ConsoleLog, reward);
         json!({ "ok": ok, "cmd": cmd, "tail": tail, "reward": reward, "reinforced": "console-log" })
+    }
+
+    /// Save the fly (full v2 state) to the checkpoint path.
+    pub fn save_checkpoint(&mut self) -> Value {
+        let path = std::path::Path::new(&self.checkpoint_path);
+        match self.organism.save(path) {
+            Ok(()) => {
+                self.log(
+                    "save",
+                    format!(
+                        "checkpoint saved to {} (t{})",
+                        self.checkpoint_path, self.organism.tick
+                    ),
+                );
+                json!({ "ok": true, "action": "save", "path": self.checkpoint_path, "tick": self.organism.tick })
+            }
+            Err(e) => {
+                self.log("save", format!("checkpoint save failed: {e}"));
+                json!({ "ok": false, "action": "save", "error": e.to_string() })
+            }
+        }
+    }
+
+    /// Restore the fly from the checkpoint path.
+    pub fn load_checkpoint(&mut self) -> Value {
+        match Organism::load(std::path::Path::new(&self.checkpoint_path)) {
+            Ok(org) => {
+                self.seed = org.seed;
+                self.organism = org;
+                self.last = None;
+                self.log(
+                    "load",
+                    format!(
+                        "checkpoint loaded from {} (t{})",
+                        self.checkpoint_path, self.organism.tick
+                    ),
+                );
+                json!({ "ok": true, "action": "load", "path": self.checkpoint_path, "tick": self.organism.tick })
+            }
+            Err(e) => {
+                self.log("load", format!("checkpoint load failed: {e}"));
+                json!({ "ok": false, "action": "load", "error": e })
+            }
+        }
     }
 
     /// Compact spike raster: per step, the indices of the neurons that spiked.
@@ -449,6 +496,25 @@ mod tests {
             before + 1
         );
         assert!(lab.console.iter().any(|l| l.msg.contains("cargo-version")));
+    }
+
+    #[test]
+    fn checkpoint_roundtrip_restores_the_fly() {
+        let mut lab = LabState::new(5);
+        lab.checkpoint_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/lab-checkpoint-test.json")
+            .to_string_lossy()
+            .to_string();
+        lab.tick(30);
+        let saved = lab.save_checkpoint();
+        assert_eq!(saved["ok"], true);
+        let tick = lab.organism.tick;
+        lab.tick(40);
+        assert_eq!(lab.organism.tick, tick + 40);
+        let loaded = lab.load_checkpoint();
+        assert_eq!(loaded["ok"], true);
+        assert_eq!(lab.organism.tick, tick);
+        let _ = std::fs::remove_file(&lab.checkpoint_path);
     }
 
     #[tokio::test]

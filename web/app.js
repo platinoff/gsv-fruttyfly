@@ -330,6 +330,8 @@ $("btn-code").onclick = async () => {
   say(`coding: ${(v.rounds || []).length} rounds - last ${last.action || "-"} ${last.passed ? "PASS" : "FAIL"} - best ${best.affordance || "-"} v ${fmt(best.value)}`);
   await refreshState(); await refreshConsole();
 };
+$("btn-save").onclick = async () => { const v = await postJson("/api/lab/checkpoint", { action: "save" }); say(v.ok ? `saved t${v.tick}` : `save failed - ${v.error}`); };
+$("btn-load").onclick = async () => { const v = await postJson("/api/lab/checkpoint", { action: "load" }); say(v.ok ? `loaded t${v.tick}` : `load failed - ${v.error}`); await refreshState(); await refreshConsole(); };
 $("btn-reset").onclick = async () => {
   state.trail = [];
   state.consoleCursor = 0;

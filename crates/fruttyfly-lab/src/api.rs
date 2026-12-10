@@ -39,6 +39,7 @@ pub fn router(lab: SharedLab) -> Router {
         .route("/api/lab/auto", post(api_auto))
         .route("/api/lab/terminal", post(api_terminal))
         .route("/api/lab/coding", post(api_coding))
+        .route("/api/lab/checkpoint", post(api_checkpoint))
         .route("/api/lab/reset", post(api_reset))
         .route_layer(middleware::from_fn_with_state(lab.clone(), require_token));
     Router::new()
@@ -413,6 +414,28 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
 }
 
 #[derive(Debug, Deserialize)]
+struct CheckpointReq {
+    action: String,
+}
+
+async fn api_checkpoint(
+    State(lab): State<SharedLab>,
+    Json(req): Json<CheckpointReq>,
+) -> Json<Value> {
+    match LabState::lock(&lab) {
+        Ok(mut l) => Json(match req.action.as_str() {
+            "save" => l.save_checkpoint(),
+            "load" => l.load_checkpoint(),
+            other => json!({
+                "ok": false,
+                "error": format!("unknown checkpoint action `{other}` (save|load)"),
+            }),
+        }),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct ResetReq {
     seed: Option<u64>,
 }
@@ -661,6 +684,25 @@ mod tests {
         let v = body_json(res).await;
         assert_eq!(v["auto_ticks_per_sec"], 20);
         assert_eq!(LabState::lock(&lab).unwrap().auto_ticks_per_sec, 20);
+    }
+
+    #[tokio::test]
+    async fn checkpoint_endpoint_rejects_unknown_actions() {
+        let app = router(LabState::shared(1));
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/checkpoint")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"action":"nuke"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["ok"], false);
+        assert!(v["error"].as_str().unwrap().contains("unknown"));
     }
 
     #[test]
