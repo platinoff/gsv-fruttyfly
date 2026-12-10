@@ -9,6 +9,7 @@
 
 pub mod client;
 pub mod ops;
+pub mod placement;
 pub mod probe;
 pub mod transport;
 

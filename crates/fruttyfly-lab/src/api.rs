@@ -22,6 +22,17 @@ use fruttyfly_hub::{HubClient, UreqTransport};
 
 use crate::state::{LabState, SharedLab};
 
+/// The fly's populations, in group order (see `fruttyfly_core::circuits`).
+const FLY_POPULATIONS: [(&str, usize); 7] = [
+    ("sensory", fruttyfly_core::circuits::SENSORY),
+    ("kenyon", fruttyfly_core::circuits::KENYON),
+    ("mbon", fruttyfly_core::circuits::MBON),
+    ("dan", fruttyfly_core::circuits::DAN),
+    ("apl", fruttyfly_core::circuits::APL),
+    ("heading", fruttyfly_core::circuits::HEADING),
+    ("motor", fruttyfly_core::circuits::MOTOR),
+];
+
 /// Router over shared lab state.
 pub fn router(lab: SharedLab) -> Router {
     // The API is gated by `require_token` when the lab runs with a token
@@ -206,6 +217,7 @@ async fn api_mesh(State(lab): State<SharedLab>) -> Json<Value> {
             "best_peer": m.best_peer,
             "sys": sys,
             "capability": m.capability,
+            "placement": fruttyfly_hub::placement::place_populations(&FLY_POPULATIONS, &m.capability),
             "peers": m.peers.iter().map(|p| json!({
                 "peer_id": p.peer_id,
                 "adapter": p.adapter,
