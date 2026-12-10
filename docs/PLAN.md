@@ -361,6 +361,15 @@ buffer and `kwta_in_place` uses O(n) selection on a copy kept in neuron order:
 native bench went **83.8 -> 70.8 us/tick** (~15 %). Cumulative: -6.2 % size,
 ~17 % faster wasm (noisy).
 
+**WASM-PERF-4 verdict (2026-12-10):** wasm-opt no longer hangs at spawn - it
+runs, but for minutes on this module, and it writes its output only at the very
+end, so the guarded 30 s step keeps falling back (plain artifact kept). Given
+~280 s, `-O3` (binaryen 133) produced a valid artifact (instantiated and driven
+in the browser): **188 719 -> 144 692 B (-23.4 %)** but `ff_step(2000)` median
+**15.7 -> 19.6 ms (+25 %)** in the same tab - slower. **Not adopted**: the plain
+LLVM artifact stays the served brain and the guarded wasm-opt step remains an
+optional size knob. No further pass tuning (each run costs minutes).
+
 ## MESH-BRAIN band (planned 2026-12-10)
 
 Owner: the fly should use the wgpu peer cluster and place its neurons on the

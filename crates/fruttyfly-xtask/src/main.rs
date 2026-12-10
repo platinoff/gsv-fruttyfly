@@ -90,6 +90,12 @@ fn wasm() -> bool {
 /// wasm-opt can hang on this box (spawned from some shells it sits at 0 % CPU
 /// forever), and a build gate must never hang with it: after 30 s the child is
 /// killed and the caller keeps the plain LLVM artifact (fail-open).
+///
+/// Measured 2026-12-10: on this module `-O3` runs for minutes and only writes
+/// its output at the end, so the 30 s deadline always falls back. Given ~280 s
+/// it produced a valid artifact: 188 719 -> 144 692 B (-23.4 %) but
+/// `ff_step(2000)` 15.7 -> 19.6 ms in the browser - slower. The plain artifact
+/// stays the served brain; this step is an optional size knob.
 fn wasm_opt(src: &str) -> Option<()> {
     const OUT: &str = "target/wasm-opt.wasm";
     let mut child = Command::new("wasm-opt")
