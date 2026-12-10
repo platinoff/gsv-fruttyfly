@@ -5,15 +5,15 @@
 | Що | Значення |
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
-| Версія | `0.1.0` (FF-15 speed slider + cluster load, 2026-12-10) |
-| HEAD | серія FF на main: `d0983c3` scaffold · `139a606` kit wiring · FF-1…FF-8 + FF-11…FF-15-коміти поверх (clean, без remote) |
-| Тікети | FF-0…FF-8 · FF-11…FF-15 **done** · FF-9/FF-10 owner-gated |
+| Версія | `0.1.0` (FF-17 lab render split, 2026-12-10) |
+| HEAD | `64f2d1c` (FF-17) на main у `S:/rust/gsv-fruttyfly`; локальний git без remote (FF-10 owner-gated) |
+| Тікети | FF-0…FF-8 · FF-11…FF-17 **done** · FF-9/FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` commit `7f5f89c` (PRODUCTS.md + gsv.code-workspace; ahead, не запушено) |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
 | Гейти | fmt ✓ · clippy `-D warnings` ✓ · **178 тестів** ✓ · `cargo xtask wasm` ✓ · bench ~80-100 µs/тік (debug, load-dependent) · learn-bench «no clear effect» · foraging-bench «baseline ahead / no clear effect» · mesh-compute max_err 0.0 · lab SSE/raster/token/wasm/auto/slider/load live · CLI checkpoint/watch smoke |
-| Ratio | Rust 95.0% коду (`.rs` / `.rs+.js+.json`) |
+| Ratio | Rust 95.1% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | усі FF-тікети FF-0…FF-8, FF-11…FF-14 закрито; лишились owner-gated FF-9/FF-10 |
+| Стан | усі FF-тікети FF-0…FF-8, FF-11…FF-17 закрито; лишились owner-gated FF-9/FF-10 |
 
 ## Що вже є
 
@@ -85,6 +85,10 @@
   `POST /api/lab/auto`; панель навантаження - CPU/RAM/disk хаба і per-peer mesh
   load (MFLOPS, claimed/limit, quota) через нові парсери `SysLoad` і
   `CapabilityRow` (fail-open, коли хаб недоступний).
+- **FF-16 fps + adaptive poll**: лічильник реальних перемальовок; полінг стану
+  50 мс на швидкості ≥50 тіків/с, 100 мс коли auto, 1 с коли вимкнено.
+- **FF-17 fast/slow render split**: арена/крива - на кожен полінг, панель
+  політики й важкий текст - не частіше 1 раза на секунду (прибирання DOM-шуму).
 
 ## Наступні кроки (у порядку)
 
