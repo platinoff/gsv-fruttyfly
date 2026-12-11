@@ -466,8 +466,8 @@ honest latency budget and a stop rule.
 
 ## FF-10 evidence (done 2026-12-11)
 
-- remote `origin` = `github.com/platinoff/gsv-fruttyfly`, created **private**
-  (MIT; can be made public later), `main` pushed and tracking `origin/main`
+- remote `origin` = `github.com/platinoff/gsv-fruttyfly`, **public** (MIT), `main`
+  pushed and tracking `origin/main`
 - `.github/workflows/ci.yml`: ubuntu-latest + windows-latest, permissions
   `contents: read`, concurrency cancel-in-progress, fmt / clippy `-D warnings`
   / `cargo test --workspace`; `RUSTUP_TOOLCHAIN: stable` is set **only in CI**

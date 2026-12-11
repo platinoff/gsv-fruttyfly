@@ -4,7 +4,7 @@
 
 | Що | Значення |
 |---|---|
-| Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT; remote `origin` = `github.com/platinoff/gsv-fruttyfly`, private, 2026-12-11) |
+| Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT; remote `origin` = `github.com/platinoff/gsv-fruttyfly`, public, 2026-12-11) |
 | Версія | `0.1.0` (WASM-PERF band, 2026-12-10) |
 | HEAD | `de7183b` (FF-9) + `895896f` (CI workflow) + docs-коміт поверх; `main` = `origin/main` |
 | Тікети | FF-0…FF-20 · FE-1…FE-3 · WASM-PERF-0…4 · MESH-BRAIN MB-0…MB-4 **усі done** (FF-10 remote + CI закрито 2026-12-11) |
