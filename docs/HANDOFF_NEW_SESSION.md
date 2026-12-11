@@ -6,14 +6,14 @@
 |---|---|
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT, локальний git; remote - FF-10, owner-gated) |
 | Версія | `0.1.0` (WASM-PERF band, 2026-12-10) |
-| HEAD | `65e3a2f` (код MB-4) + docs-коміт поверх, main у `S:/rust/gsv-fruttyfly`; локальний git без remote (FF-10 owner-gated) |
-| Тікети | FF-0…FF-8 · FF-11…FF-20 · FE-1…FE-3 · WASM-PERF-0…3 · **MESH-BRAIN MB-0…MB-4** · **WASM-PERF-4** (вердикт: не прийнято) **done** · FF-9/FF-10 owner-gated |
+| HEAD | `63919d9` (WASM-PERF-4) + FF-9-коміт поверх, main у `S:/rust/gsv-fruttyfly`; локальний git без remote (FF-10 owner-gated) |
+| Тікети | FF-0…FF-8 · FF-11…FF-20 · FE-1…FE-3 · WASM-PERF-0…3 · **MESH-BRAIN MB-0…MB-4** · **WASM-PERF-4** (вердикт: не прийнято) · **FF-9** (owner: лише Zenodo connectivity CC BY 4.0) **done** · FF-10 owner-gated |
 | GSV-реєстрація | `S:/rust/GSV` (PRODUCTS.md + gsv.code-workspace), запушено на origin/main |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **218 тестів** ✓ · `cargo xtask wasm` ✓ (188 719 B; wasm-opt -O3: -23.4% розміру, +25% часу → не прийнято) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · **mesh-forward 6/6 груп, max_err 0.0** · **mesh tick 34.6–43.3 s = 0.023–0.029 ticks/s, stop-rule за бюджетом живцем** · **mesh UI у браузері: 0 console errors, UI-тік 59.7 s** · lab live |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **226 тестів** ✓ · `cargo xtask wasm` ✓ (188 719 B; wasm-opt -O3: -23.4% розміру, +25% часу → не прийнято) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · **mesh-forward 6/6 груп, max_err 0.0** · **mesh tick 34.6–43.3 s = 0.023–0.029 ticks/s, stop-rule за бюджетом живцем** · **mesh UI у браузері: 0 console errors, UI-тік 59.7 s** · lab live |
 | Ratio | Rust 95.60% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | усі вільні тікети закрито (MESH-BRAIN + WASM-PERF-4); лишились owner-gated FF-9/FF-10 |
+| Стан | усі вільні тікети закрито (MESH-BRAIN + WASM-PERF-4 + FF-9); лишився owner-gated FF-10 |
 
 ## Що вже є
 
@@ -131,9 +131,16 @@
   лишається локальним компаратором (у браузері: 0 console errors, UI-тік
   59.7 s = 0.017 ticks/s, local_err 0).
 
+- **FF-9 connectome import schema**: `fruttyfly-core::flywire` - owner
+  decision (лише Zenodo connectivity, CC BY 4.0; анотації CC BY-NC не
+  імпортуються), `FlywireSubset` (root ids + synapse counts), license-gate,
+  валідація і `to_connectome_config(weight_per_synapse)` (паралельні рядки
+  підсумовуються, `flywire:<root_id>` нейрони); 8 тестів, жодних даних у репо;
+  рішення й схема - `docs/RESEARCH.md` §10.
+
 ## Наступні кроки (у порядку)
 
-1. **FF-9/10** - лише за owner-рішенням (ліцензія конектому, remote/CI).
+1. **FF-10** - лише за owner-рішенням (remote/CI).
 
 ## Важливо
 

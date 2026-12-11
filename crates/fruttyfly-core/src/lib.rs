@@ -16,6 +16,7 @@ pub mod benchmark;
 pub mod body;
 pub mod circuits;
 pub mod connectome;
+pub mod flywire;
 pub mod learning;
 pub mod linalg;
 pub mod neuron;
@@ -32,6 +33,10 @@ pub use benchmark::{
 pub use body::{Body, MotorCommand};
 pub use circuits::{FlyBrain, Groups};
 pub use connectome::{Connectome, ConnectomeConfig, ConnectomeError, Edge, NeuronSpec};
+pub use flywire::{
+    FlywireConnection, FlywireError, FlywireNeuron, FlywireSource, FlywireSubset,
+    CONNECTIVITY_LICENSE, ZENODO_RECORD,
+};
 pub use learning::{Affordance, CapabilityPolicy, RewardBaseline, ThreeFactorRule};
 pub use linalg::{dense_matvec, max_abs_diff};
 pub use organism::{Checkpoint, EpisodeReport, Organism, TickReport};

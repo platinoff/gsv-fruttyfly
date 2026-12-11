@@ -16,7 +16,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 | **FF-6** | FF-6 | Web lab v2: SSE console, spike raster, live mesh panel, affordance controls, LAN token option | FF-0 |
 | **FF-7** | FF-7 | WASM brain in the page: instantiate `fruttyfly_wasm.wasm`, client-side stepping, ABI tests, no wasm-bindgen | FF-6 |
 | **FF-8** | FF-8 | CLI polish: `checkpoint save/load`, `fly --watch`, consistent `--json`, exit codes, shell examples | FF-1 |
-| **FF-9** | FF-9 | 🔒 Connectome import: FlyWire subset schema + license decision (CC BY-NC 4.0 data) | owner |
+| **FF-9** | FF-9 | ✅ Connectome import: FlyWire subset schema + license decision (owner: Zenodo connectivity CC BY 4.0 only) | owner |
 | **FF-10** | FF-10 | 🔒 Remote + CI: create `github.com/platinoff/gsv-fruttyfly`, push, CI workflow (`RUSTUP_TOOLCHAIN: stable`) | owner |
 
 ## FF-0 evidence (done 2026-12-09)
@@ -446,6 +446,23 @@ honest latency budget and a stop rule.
   works, one UI mesh tick took 59.7 s = 0.017 ticks/s with local_err 0
 - 218 tests / 0 failed, clippy `-D warnings` clean, fmt clean; Rust share
   95.60% (the UI glue grew)
+
+## FF-9 evidence (done 2026-12-11)
+
+- **Owner license decision:** import only the FlyWire connectivity release
+  (Zenodo 10676866, **CC BY 4.0**); FlyWire data products (annotations, cell
+  types, neuropil labels) are **CC BY-NC 4.0** and are not imported. No
+  FlyWire data lives in the repo - a local file under `data/` feeds an
+  importer later.
+- `fruttyfly-core::flywire`: `FlywireSubset` schema (`source`, `neurons`
+  root ids, `connections` with synapse counts, `dt_ms`) with a license gate,
+  validation (unique root ids, known endpoints, synapses > 0) and
+  `to_connectome_config(weight_per_synapse)` - parallel rows between the same
+  pair are summed, root ids become `flywire:<root_id>` neurons with role
+  `flywire`, so the result is a plain `ConnectomeConfig`.
+- 8 tests: license rejection, aggregation, connectome build, duplicate root,
+  unknown endpoint, zero synapses, bad weight factor, JSON roundtrip.
+- Decision + schema recorded in `docs/RESEARCH.md` §10; TZ/CONCEPT updated.
 
 ## Working agreements
 

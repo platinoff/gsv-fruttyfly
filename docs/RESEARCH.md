@@ -355,9 +355,9 @@ it does.
 
 ## 9. Open questions
 
-1. Which real connectome subset (if any) should be imported? FlyWire data is
-   CC BY-NC 4.0 for some products / CC BY 4.0 for the Zenodo connectivity -
-   an owner licensing decision (FF-9), not a code decision.
+1. Which real connectome subset (if any) should be imported? **Answered in
+   FF-9 (2026-12-11):** only the Zenodo connectivity (CC BY 4.0); FlyWire data
+   products (CC BY-NC 4.0) are not imported. Schema in §10.
 2. Does the three-factor rule with RPE actually improve foraging over a
    random walk in this world? **Answered in FF-3: no** - learning never led
    and the learning/frozen arms were identical. The open part is now *why*
@@ -369,7 +369,41 @@ it does.
 4. Which affordance reward definition teaches something meaningful rather
    than a bandit artefact? Current scaffold reinforces on meals (FF-3/FF-9).
 
-## 10. Sources
+## 10. FlyWire subset schema (FF-9, 2026-12-11)
+
+**Owner decision:** import only the FlyWire **connectivity** release (Zenodo
+record 10676866), licensed **CC BY 4.0**. FlyWire data products (annotations,
+cell types, neuropil labels) are CC BY-NC 4.0 and are not imported. No FlyWire
+data is stored in this repository - a local file under `data/` (gitignored)
+feeds an importer; only the schema and the derived topology are code.
+
+Attribution: FlyWire (Dorkenwald et al., Nature 2024), connectivity CC BY 4.0.
+
+### Schema (`fruttyfly-core::flywire`)
+
+```json
+{
+  "source": {"dataset": "FlyWire FAFB connectivity (Zenodo 10676866)", "license": "CC BY 4.0", "attribution": "..."},
+  "neurons": [{"root_id": 720575940600000001}],
+  "connections": [{"pre_root_id": 720575940600000001, "post_root_id": 720575940600000002, "synapses": 2}],
+  "dt_ms": 1.0
+}
+```
+
+- only root ids and synapse counts - no annotation fields (they would carry
+  the CC BY-NC license);
+- validation: the license must be exactly `CC BY 4.0`, root ids unique, every
+  connection endpoint known, synapses > 0;
+- conversion: parallel rows between the same pair are summed and each synapse
+  gets `weight_per_synapse` edge weight; root ids become `flywire:<root_id>`
+  neurons with role `flywire`, so the result is a plain `ConnectomeConfig`
+  (checkpointable, wasm-safe, deterministic).
+
+The subset is deliberately a *slice*: the fly still runs its 105 modelled
+neurons. A real import is an experiment the owner can run later - it is not a
+claim that the fly reproduces the 139 255-neuron connectome.
+
+## 11. Sources
 
 - Dorkenwald et al., "Neuronal wiring diagram of an adult brain", *Nature*
   634 (2024). https://www.nature.com/articles/s41586-024-07558-y
