@@ -17,7 +17,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 | **FF-7** | FF-7 | WASM brain in the page: instantiate `fruttyfly_wasm.wasm`, client-side stepping, ABI tests, no wasm-bindgen | FF-6 |
 | **FF-8** | FF-8 | CLI polish: `checkpoint save/load`, `fly --watch`, consistent `--json`, exit codes, shell examples | FF-1 |
 | **FF-9** | FF-9 | ✅ Connectome import: FlyWire subset schema + license decision (owner: Zenodo connectivity CC BY 4.0 only) | owner |
-| **FF-10** | FF-10 | 🔒 Remote + CI: create `github.com/platinoff/gsv-fruttyfly`, push, CI workflow (`RUSTUP_TOOLCHAIN: stable`) | owner |
+| **FF-10** | FF-10 | ✅ Remote + CI: `github.com/platinoff/gsv-fruttyfly` (private), push, CI workflow (`RUSTUP_TOOLCHAIN: stable`, ubuntu+windows) | owner |
 
 ## FF-0 evidence (done 2026-12-09)
 
@@ -463,6 +463,17 @@ honest latency budget and a stop rule.
 - 8 tests: license rejection, aggregation, connectome build, duplicate root,
   unknown endpoint, zero synapses, bad weight factor, JSON roundtrip.
 - Decision + schema recorded in `docs/RESEARCH.md` §10; TZ/CONCEPT updated.
+
+## FF-10 evidence (done 2026-12-11)
+
+- remote `origin` = `github.com/platinoff/gsv-fruttyfly`, created **private**
+  (MIT; can be made public later), `main` pushed and tracking `origin/main`
+- `.github/workflows/ci.yml`: ubuntu-latest + windows-latest, permissions
+  `contents: read`, concurrency cancel-in-progress, fmt / clippy `-D warnings`
+  / `cargo test --workspace`; `RUSTUP_TOOLCHAIN: stable` is set **only in CI**
+  (the local `rust-toolchain.toml` GNU pin is untouched)
+- GitHub Actions run `48737098438` **success**: ubuntu-latest 1m9s,
+  windows-latest 2m53s
 
 ## Working agreements
 
