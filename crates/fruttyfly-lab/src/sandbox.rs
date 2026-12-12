@@ -205,6 +205,41 @@ pub fn run_tests(dir: &Path) -> Result<(usize, usize, Vec<usize>, String), Strin
     Ok((passed, failed, failed_bugs, lines.join("\n")))
 }
 
+/// Unified-ish line diff (no headers): common lines are dropped, removed
+/// lines are prefixed `-` and added lines `+`. An LCS table keeps unchanged
+/// lines from being reported as a remove+add pair.
+pub fn line_diff(before: &str, after: &str) -> String {
+    let a: Vec<&str> = before.lines().collect();
+    let b: Vec<&str> = after.lines().collect();
+    let mut dp = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            dp[i][j] = if a[i] == b[j] {
+                dp[i + 1][j + 1] + 1
+            } else {
+                dp[i + 1][j].max(dp[i][j + 1])
+            };
+        }
+    }
+    let mut out = Vec::new();
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < a.len() && j < b.len() {
+        if a[i] == b[j] {
+            i += 1;
+            j += 1;
+        } else if dp[i + 1][j] >= dp[i][j + 1] {
+            out.push(format!("-{}", a[i]));
+            i += 1;
+        } else {
+            out.push(format!("+{}", b[j]));
+            j += 1;
+        }
+    }
+    out.extend(a[i..].iter().map(|l| format!("-{l}")));
+    out.extend(b[j..].iter().map(|l| format!("+{l}")));
+    out.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,6 +297,18 @@ mod tests {
         // Sums every summary line (lib then doc-tests).
         let two = "test result: ok. 3 passed; 0 failed\ntest result: ok. 0 passed; 0 failed";
         assert_eq!(parse_test_summary(two), Some((3, 0)));
+    }
+
+    #[test]
+    fn line_diff_reports_only_the_changed_lines() {
+        assert_eq!(line_diff("a\nb\nc", "a\nb\nc"), "");
+        assert_eq!(line_diff("a\nb\nc", "a\nB\nc"), "-b\n+B");
+        // An insertion in the middle keeps the rest as context-free noise.
+        assert_eq!(line_diff("a\nc", "a\nb\nc"), "+b");
+        // A full rewrite is all removed then all added.
+        assert_eq!(line_diff("x\ny", "p\nq"), "-x\n-y\n+p\n+q");
+        // Trailing additions are kept.
+        assert_eq!(line_diff("a", "a\nb"), "+b");
     }
 
     #[test]

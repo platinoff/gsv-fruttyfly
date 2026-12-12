@@ -295,6 +295,16 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-26 evidence (done 2026-12-12)
+
+- **справжній diff патча в Rust:** `sandbox::line_diff(before, after)` - LCS,
+  спільні рядки відкидаються, `-` видалені / `+` додані; 5 юніт-тестів
+  (identical -> "", заміна, вставка, повний rewrite, хвіст)
+- API віддає `diff` у кожному раунді, консоль лабу пише саме diff, а не весь source
+- live 10-round: **4 раунди -> 4/4**; приклад раунду: `-    a - b` / `+    a + b`
+- `cargo xtask verify` зелений
+- board ticket FF-26 `t-1797091758839575100` closed `done`
+
 ## FF-25 evidence (done 2026-12-12)
 
 - пісочниця виросла до **4 багів** (`mul`, `area` (залежить від `mul`), `add`,

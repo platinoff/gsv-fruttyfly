@@ -419,6 +419,7 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
     let mut out = Vec::new();
     let mut last_passed = 0usize;
     let mut total = 0usize;
+    let mut last_source = crate::sandbox::project_source(&[]);
     // Round 1 is blind; later rounds read the failing tests and only offer the
     // arms that can address them (empty set falls back to all arms).
     let mut candidates: Vec<usize> = (0..crate::sandbox::ACTIONS.len()).collect();
@@ -451,6 +452,9 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
             .iter()
             .filter_map(|b| crate::sandbox::arm_for_bug(*b))
             .collect();
+        let source = crate::sandbox::project_source(&applied);
+        let diff = crate::sandbox::line_diff(&last_source, &source);
+        last_source = source;
         let reward = crate::sandbox::round_reward(passed, last_passed);
         let gained = passed > last_passed;
         last_passed = passed;
@@ -467,7 +471,7 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
                 ),
             );
             if gained {
-                for line in crate::sandbox::project_source(&applied).lines() {
+                for line in diff.lines() {
                     l.log("patch", line.to_string());
                 }
             }
@@ -480,6 +484,7 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
             "reward": reward,
             "fixed": crate::sandbox::fixed_functions(&applied),
             "failing": failed_bugs,
+            "diff": diff,
             "source": crate::sandbox::project_source(&applied),
             "tail": tail,
         }));
