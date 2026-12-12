@@ -348,26 +348,39 @@ $("btn-term").onclick = async () => {
   await refreshState(); await refreshConsole();
 };
 $("btn-code").onclick = async () => {
-  const v = await postJson("/api/lab/coding", { rounds: 10, episodes: 5 });
-  const eps = v.episodes || [];
-  const curve = eps.map((e) => e.rounds).join("→");
-  const last = (v.rounds || []).slice(-1)[0] || {};
-  const best = (v.policy || []).slice().sort((a, b) => b.value - a.value)[0] || {};
-  say(`coding: ${eps.length} episodes [${curve} rounds] - last ${last.action || "-"} ${last.tests_passed ?? "?"}/${last.tests_total ?? "?"} tests - best ${best.affordance || "-"} v ${fmt(best.value)}`);
-  const lines = [];
-  eps.forEach((e, i) => lines.push(`E${i + 1}: ${e.rounds} rounds - ${e.tests_passed}/${e.tests_total} tests - reward ${fmt(e.reward_sum)}`));
-  (v.rounds || []).forEach((r, i) => {
-    lines.push(`  R${i + 1} ${r.action} ${r.reward >= 0 ? "+" : ""}${fmt(r.reward)} -> ${r.tests_passed}/${r.tests_total}`);
-    if (r.diff) r.diff.split("\n").forEach((l) => lines.push(`    ${l}`));
-  });
-  state.codeHistory.unshift(...lines);
-  state.codeHistory = state.codeHistory.slice(0, 200);
-  $("code-history").replaceChildren(...state.codeHistory.map((l) => {
-    const d = document.createElement("div");
-    d.textContent = l;
-    return d;
-  }));
-  await refreshState(); await refreshConsole();
+  const btn = $("btn-code");
+  if (btn.disabled) return;
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Coding…";
+  try {
+    // 3 episodes: ~50 s instead of ~90 s for 5 (TUNING_RESEARCH R1).
+    const v = await postJson("/api/lab/coding", { rounds: 10, episodes: 3 });
+    const eps = v.episodes || [];
+    const curve = eps.map((e) => e.rounds).join("→");
+    const last = (v.rounds || []).slice(-1)[0] || {};
+    const best = (v.policy || []).slice().sort((a, b) => b.value - a.value)[0] || {};
+    say(`coding: ${eps.length} episodes [${curve} rounds] - last ${last.action || "-"} ${last.tests_passed ?? "?"}/${last.tests_total ?? "?"} tests - best ${best.affordance || "-"} v ${fmt(best.value)}`);
+    const lines = [];
+    eps.forEach((e, i) => lines.push(`E${i + 1}: ${e.rounds} rounds - ${e.tests_passed}/${e.tests_total} tests - reward ${fmt(e.reward_sum)}`));
+    (v.rounds || []).forEach((r, i) => {
+      lines.push(`  R${i + 1} ${r.action} ${r.reward >= 0 ? "+" : ""}${fmt(r.reward)} -> ${r.tests_passed}/${r.tests_total}`);
+      if (r.diff) r.diff.split("\n").forEach((l) => lines.push(`    ${l}`));
+    });
+    state.codeHistory.unshift(...lines);
+    state.codeHistory = state.codeHistory.slice(0, 200);
+    $("code-history").replaceChildren(...state.codeHistory.map((l) => {
+      const d = document.createElement("div");
+      d.textContent = l;
+      return d;
+    }));
+    await refreshState(); await refreshConsole();
+  } catch (e) {
+    say(`coding failed - ${e.message || e}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
 };
 $("btn-save").onclick = async () => { const v = await postJson("/api/lab/checkpoint", { action: "save" }); say(v.ok ? `saved t${v.tick}` : `save failed - ${v.error}`); };
 $("btn-load").onclick = async () => { const v = await postJson("/api/lab/checkpoint", { action: "load" }); say(v.ok ? `loaded t${v.tick}` : `load failed - ${v.error}`); await refreshState(); await refreshConsole(); };
