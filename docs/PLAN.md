@@ -295,6 +295,24 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-21 evidence (done 2026-12-12)
+
+- owner: «муху яка кодить треба» - FE-3 (один 5-arm раунд) розширено до
+  справжнього багатокрокового coding-епізоду
+- sandbox: 3 незалежні баги (`add`, `mul`, `clamp`), 3 з 5 affordance-arms
+  фіксять рівно один баг кожен (0/2/4), 2 - декої; кожен раунд кумулятивний
+  набір патчів пишеться під `target/fly-sandbox` (власний workspace), реальний
+  `cargo test` виконується, нагорода = **Δ пройдених тестів** (декої/повтори = 0),
+  епізод зупиняється на 3/3
+- live, 6-round запит: 5 раундів - mesh-compute +1, vision-feed 0, ui-panel +1,
+  console-log 0, checkpoint +1 → **3/3 tests passed**; політика вивчила arms
+  0/2/4 по +1
+- чесний скоуп: мозок - політика над патчами, не генератор коду; він вивчив,
+  який патч лагодить який тест, не як писати патч
+- `cargo xtask verify` зелений (fmt, clippy `-D warnings`, повний `cargo test`;
+  sandbox додає 5 юніт-тестів, включно з реальним `cargo test` у пісочниці)
+- board ticket FF-21 `t-1797088181551480200` closed `done`
+
 ## FF-18 evidence (done 2026-12-10)
 
 - owner: what is the fly supposed to do? It walked straight and pinned at the

@@ -1,11 +1,11 @@
-//! A tiny real coding sandbox: five symbolic patches, real `cargo test`.
+//! A tiny real coding sandbox: three bugs, five symbolic patches, real `cargo test`.
 //!
-//! The fly does not write code. Its five-arm affordance policy picks one of
-//! five patches for a one-function Rust crate; the crate is written under
-//! `target/fly-sandbox` (its own workspace), the real tests run, and the
-//! outcome pays the chosen arm. That is the honest version of "learns to
-//! code" the model can support: it learns *which* patch passes, not how to
-//! invent one.
+//! The fly does not invent code. Its five-arm affordance policy picks patches
+//! for a three-function Rust crate; three arms fix exactly one bug each and two
+//! are decoys. The crate is written under `target/fly-sandbox` (its own
+//! workspace), the real tests run, and the newly passing tests pay the arm.
+//! That is the honest version of "learns to code" the model can support: it
+//! learns *which* patch fixes which failing test, not how to write one.
 
 use std::path::Path;
 
@@ -18,92 +18,209 @@ pub const ACTIONS: [&str; 5] = [
     "checkpoint",
 ];
 
-/// Bodies for `answer`; only index 0 is the sum the tests expect.
-const BODIES: [&str; 5] = ["a + b", "a - b", "a * b", "a + b + 1", "a + b - 1"];
-
-/// The patched function body for one arm (unknown arms get a wrong one).
-pub fn action_body(action: usize) -> &'static str {
-    BODIES.get(action).copied().unwrap_or(BODIES[1])
+/// One intentionally broken function of the sandbox crate.
+struct Bug {
+    /// Function signature (the body follows in braces).
+    sig: &'static str,
+    /// Body shipped while the bug is unfixed.
+    broken: &'static str,
+    /// Body shipped once the matching arm was applied.
+    fixed: &'static str,
+    /// Assertions of this function's test.
+    test: &'static str,
 }
 
-/// True for the only arm the sandbox tests can pass.
+const BUGS: [Bug; 3] = [
+    Bug {
+        sig: "pub fn add(a: i32, b: i32) -> i32",
+        broken: "a - b",
+        fixed: "a + b",
+        test: "assert_eq!(super::add(2, 3), 5); assert_eq!(super::add(-1, 1), 0);",
+    },
+    Bug {
+        sig: "pub fn mul(a: i32, b: i32) -> i32",
+        broken: "a / b",
+        fixed: "a * b",
+        test: "assert_eq!(super::mul(2, 3), 6); assert_eq!(super::mul(-2, 4), -8);",
+    },
+    Bug {
+        sig: "pub fn clamp(x: i32, lo: i32, hi: i32) -> i32",
+        broken: "x",
+        fixed: "x.clamp(lo, hi)",
+        test: "assert_eq!(super::clamp(9, 0, 5), 5); assert_eq!(super::clamp(-3, 0, 5), 0);",
+    },
+];
+
+/// Arm index -> bug it fixes (three fix arms; the rest are decoys).
+pub const FIX_ARMS: [(usize, usize); 3] = [(0, 0), (2, 1), (4, 2)];
+
+/// Bug fixed by an arm, if any.
+pub fn fix_for(action: usize) -> Option<usize> {
+    FIX_ARMS
+        .iter()
+        .find(|(arm, _)| *arm == action)
+        .map(|(_, bug)| *bug)
+}
+
+/// True when the arm fixes a bug (decoys are false).
 pub fn is_known_fix(action: usize) -> bool {
-    action == 0
+    fix_for(action).is_some()
 }
 
-fn project_source(action: usize) -> String {
-    format!(
-        r#"pub fn answer(a: i32, b: i32) -> i32 {{
-    {}
-}}
-
-#[cfg(test)]
-mod tests {{
-    #[test]
-    fn answer_is_the_sum() {{
-        assert_eq!(super::answer(2, 3), 5);
-        assert_eq!(super::answer(-1, 1), 0);
-    }}
-}}
-"#,
-        action_body(action)
-    )
+/// Distinct bug ids fixed by the applied arm set, sorted.
+pub fn fixes_in(applied: &[usize]) -> Vec<usize> {
+    let mut bugs: Vec<usize> = applied.iter().filter_map(|a| fix_for(*a)).collect();
+    bugs.sort_unstable();
+    bugs.dedup();
+    bugs
 }
 
-/// Write the sandbox crate for one arm. `[workspace]` keeps it independent
-/// of the product workspace even though it lives under `target/`.
-pub fn write_project(dir: &Path, action: usize) -> std::io::Result<()> {
+/// The whole sandbox crate source for the applied arm set.
+pub fn project_source(applied: &[usize]) -> String {
+    let fixed = fixes_in(applied);
+    let mut fns = String::new();
+    let mut tests = String::new();
+    for (i, bug) in BUGS.iter().enumerate() {
+        let body = if fixed.contains(&i) {
+            bug.fixed
+        } else {
+            bug.broken
+        };
+        fns.push_str(&format!("{}\n{{\n    {body}\n}}\n\n", bug.sig));
+        tests.push_str(&format!(
+            "    #[test]\n    fn bug_{i}_fixed() {{\n        {}\n    }}\n",
+            bug.test
+        ));
+    }
+    format!("{fns}#[cfg(test)]\nmod tests {{\n{tests}}}\n")
+}
+
+/// Write the sandbox crate for the applied arm set. `[workspace]` keeps it
+/// independent of the product workspace even though it lives under `target/`.
+pub fn write_project(dir: &Path, applied: &[usize]) -> std::io::Result<()> {
     let src = dir.join("src");
     std::fs::create_dir_all(&src)?;
     std::fs::write(
         dir.join("Cargo.toml"),
         "[package]\nname = \"fly-sandbox\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n",
     )?;
-    std::fs::write(src.join("lib.rs"), project_source(action))
+    std::fs::write(src.join("lib.rs"), project_source(applied))
 }
 
-/// Run the sandbox tests; returns (passed, tail of cargo output).
-pub fn run_tests(dir: &Path) -> Result<(bool, String), String> {
+/// Parse every `test result:` summary line (lib + doc-tests …) into the summed
+/// (passed, failed). `None` when cargo printed no summary at all.
+pub fn parse_test_summary(text: &str) -> Option<(usize, usize)> {
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    let mut seen = false;
+    for line in text.lines().filter(|l| l.contains("test result:")) {
+        seen = true;
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        for pair in tokens.windows(2) {
+            let n = pair[0].parse::<usize>().ok();
+            match (n, pair[1].trim_end_matches(';')) {
+                (Some(n), "passed") => passed += n,
+                (Some(n), "failed") => failed += n,
+                _ => {}
+            }
+        }
+    }
+    seen.then_some((passed, failed))
+}
+
+/// Run the sandbox tests; returns (passed, failed, tail of cargo output).
+pub fn run_tests(dir: &Path) -> Result<(usize, usize, String), String> {
     let out = std::process::Command::new("cargo")
         .args(["test", "--quiet"])
         .current_dir(dir)
         .output()
         .map_err(|e| format!("spawn cargo: {e}"))?;
     let mut text = String::from_utf8_lossy(&out.stderr).to_string();
-    if text.trim().is_empty() {
-        text = String::from_utf8_lossy(&out.stdout).to_string();
-    }
+    text.push_str(&String::from_utf8_lossy(&out.stdout));
+    let (passed, failed) = parse_test_summary(&text)
+        .ok_or_else(|| format!("no test summary in cargo output: {text}"))?;
     let mut lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     let keep = lines.len().saturating_sub(6);
     lines.drain(..keep);
-    Ok((out.status.success(), lines.join("\n")))
+    Ok((passed, failed, lines.join("\n")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn exactly_one_arm_is_the_fix() {
-        assert!(is_known_fix(0));
-        assert_eq!(ACTIONS.len(), BODIES.len());
-        for a in 1..BODIES.len() {
-            assert!(!is_known_fix(a), "arm {a}");
-        }
-        let mut bodies = BODIES.to_vec();
-        bodies.sort();
-        bodies.dedup();
-        assert_eq!(bodies.len(), BODIES.len(), "bodies must differ");
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target")
+            .join("fly-sandbox-tests")
+            .join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
-    fn project_source_embeds_the_arm() {
-        for (a, body) in BODIES.iter().enumerate() {
-            let src = project_source(a);
-            assert!(src.contains(body), "arm {a}");
-            assert!(src.contains("answer_is_the_sum"));
+    fn three_fix_arms_one_per_bug_and_two_decoys() {
+        let mut bugs: Vec<usize> = FIX_ARMS.iter().map(|(_, b)| *b).collect();
+        bugs.sort_unstable();
+        bugs.dedup();
+        assert_eq!(bugs.len(), BUGS.len(), "one arm per bug");
+        for (arm, bug) in FIX_ARMS.iter() {
+            assert_eq!(fix_for(*arm), Some(*bug), "arm pair {arm}");
+            assert!(is_known_fix(*arm));
         }
-        // Unknown arms fall back to a wrong body, never the fix.
-        assert_eq!(action_body(99), BODIES[1]);
+        let decoys: Vec<usize> = (0..ACTIONS.len()).filter(|a| !is_known_fix(*a)).collect();
+        assert_eq!(decoys.len(), 2);
+    }
+
+    #[test]
+    fn project_source_grows_with_the_fix_set() {
+        let none = project_source(&[]);
+        for bug in &BUGS {
+            assert!(none.contains(bug.broken), "broken body missing");
+            assert!(!none.contains(bug.fixed), "fixed body must wait");
+        }
+        let all_arms: Vec<usize> = FIX_ARMS.iter().map(|(a, _)| *a).collect();
+        let all = project_source(&all_arms);
+        for bug in &BUGS {
+            assert!(all.contains(bug.fixed));
+        }
+        // Decoys never change the source.
+        assert_eq!(project_source(&[1]), none);
+        assert_eq!(project_source(&[3]), none);
+        // Repeating an applied arm is idempotent.
+        assert_eq!(project_source(&[0, 0]), project_source(&[0]));
+    }
+
+    #[test]
+    fn parse_test_summary_reads_real_lines() {
+        let ok =
+            "running 3 tests\ntest result: ok. 3 passed; 0 failed; 0 ignored; finished in 0.01s";
+        assert_eq!(parse_test_summary(ok), Some((3, 0)));
+        let bad = "test result: FAILED. 1 passed; 2 failed; 0 ignored; finished in 0.02s";
+        assert_eq!(parse_test_summary(bad), Some((1, 2)));
+        assert_eq!(parse_test_summary("no summary here"), None);
+        // Sums every summary line (lib then doc-tests).
+        let two = "test result: ok. 3 passed; 0 failed\ntest result: ok. 0 passed; 0 failed";
+        assert_eq!(parse_test_summary(two), Some((3, 0)));
+    }
+
+    #[test]
+    fn fully_fixed_project_passes_real_cargo_test() {
+        let dir = scratch("all-fixed");
+        let all_arms: Vec<usize> = FIX_ARMS.iter().map(|(a, _)| *a).collect();
+        write_project(&dir, &all_arms).unwrap();
+        let (passed, failed, tail) = run_tests(&dir).unwrap();
+        assert_eq!(failed, 0, "all fixed must be green: {tail}");
+        assert_eq!(passed, BUGS.len(), "one test per bug");
+    }
+
+    #[test]
+    fn unfixed_project_really_fails() {
+        let dir = scratch("none-fixed");
+        write_project(&dir, &[]).unwrap();
+        let (passed, failed, _) = run_tests(&dir).unwrap();
+        assert_eq!(passed, 0);
+        assert_eq!(failed, BUGS.len());
     }
 }
