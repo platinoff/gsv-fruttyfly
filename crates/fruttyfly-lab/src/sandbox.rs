@@ -112,6 +112,20 @@ pub fn fallback_arms(applied: &[usize]) -> Vec<usize> {
     }
 }
 
+/// Order candidate arms by descending learned policy value (stable: ties keep
+/// the incoming order, unknown arms count as 0.0). In the blind phase the
+/// ε-greedy survey tries the first untried candidate, so the most promising arm
+/// must come first instead of the lowest index.
+pub fn order_by_value(candidates: &[usize], values: &[f32]) -> Vec<usize> {
+    let mut out = candidates.to_vec();
+    out.sort_by(|a, b| {
+        let va = values.get(*a).copied().unwrap_or(0.0);
+        let vb = values.get(*b).copied().unwrap_or(0.0);
+        vb.partial_cmp(&va).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    out
+}
+
 /// True when the arm fixes a bug (decoys are false).
 pub fn is_known_fix(action: usize) -> bool {
     fix_for(action).is_some()
@@ -393,6 +407,20 @@ mod tests {
         assert_eq!(fallback_arms(&[]), vec![0, 1, 2, 3, 4]);
         assert_eq!(fallback_arms(&[0, 3]), vec![1, 2, 4]);
         assert_eq!(fallback_arms(&[0, 1, 2, 3, 4]), vec![0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn order_by_value_puts_the_best_arm_first() {
+        // Learned values: arms 2 and 4 good, decoy 3 learned bad.
+        let values = [0.0, -0.1, 2.0, -0.2, 1.5];
+        assert_eq!(
+            order_by_value(&[0, 1, 2, 3, 4], &values),
+            vec![2, 4, 0, 1, 3]
+        );
+        // Ties keep the incoming order (stable sort).
+        assert_eq!(order_by_value(&[4, 2], &[0.0; 5]), vec![4, 2]);
+        // Arms without a value count as 0.0.
+        assert_eq!(order_by_value(&[7, 2], &values), vec![2, 7]);
     }
 
     #[test]

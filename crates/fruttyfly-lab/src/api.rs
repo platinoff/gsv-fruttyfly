@@ -472,7 +472,17 @@ async fn run_coding_episode(lab: &SharedLab, rounds: u32) -> Result<CodingEpisod
         total = passed + failed;
         candidates = crate::sandbox::candidate_arms(&failed_bugs, &applied);
         if candidates.is_empty() {
+            // Blind phase (a compile error hides the failing tests): offer the
+            // unapplied arms ordered by learned value, so the survey tries the
+            // promising patch first instead of the lowest index (R2).
             candidates = crate::sandbox::fallback_arms(&applied);
+            if let Ok(l) = LabState::lock(lab) {
+                let values: Vec<f32> = fruttyfly_core::Affordance::ALL
+                    .iter()
+                    .map(|a| l.organism.policy.value(*a))
+                    .collect();
+                candidates = crate::sandbox::order_by_value(&candidates, &values);
+            }
         }
         let source = crate::sandbox::project_source(&applied);
         let diff = crate::sandbox::line_diff(&last_source, &source);
