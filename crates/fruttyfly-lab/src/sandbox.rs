@@ -1,8 +1,8 @@
-//! A tiny real coding sandbox: three bugs, five symbolic patches, real `cargo test`.
+//! A tiny real coding sandbox: four bugs, five symbolic patches, real `cargo test`.
 //!
 //! The fly does not invent code. Its five-arm affordance policy picks patches
-//! for a three-function Rust crate; three arms fix exactly one bug each and two
-//! are decoys. One bug depends on another (`area` calls `mul`), so its patch
+//! for a four-function Rust crate; four arms fix exactly one bug each and one
+//! is a decoy. One bug depends on another (`area` calls `mul`), so its patch
 //! only pays once the dependency is fixed - patch order matters, like real code.
 //! The crate is written under `target/fly-sandbox` (its own workspace), the
 //! real tests run, and the newly passing tests pay the arm. That is the honest
@@ -34,14 +34,7 @@ struct Bug {
     test: &'static str,
 }
 
-const BUGS: [Bug; 3] = [
-    Bug {
-        name: "add",
-        sig: "pub fn add(a: i32, b: i32) -> i32",
-        broken: "a - b",
-        fixed: "a + b",
-        test: "assert_eq!(super::add(2, 3), 5); assert_eq!(super::add(-1, 1), 0);",
-    },
+const BUGS: [Bug; 4] = [
     Bug {
         name: "mul",
         sig: "pub fn mul(a: i32, b: i32) -> i32",
@@ -57,10 +50,24 @@ const BUGS: [Bug; 3] = [
         fixed: "mul(w, h)",
         test: "assert_eq!(super::area(2, 3), 6); assert_eq!(super::area(4, 4), 16);",
     },
+    Bug {
+        name: "add",
+        sig: "pub fn add(a: i32, b: i32) -> i32",
+        broken: "a - b",
+        fixed: "a + b",
+        test: "assert_eq!(super::add(2, 3), 5); assert_eq!(super::add(-1, 1), 0);",
+    },
+    Bug {
+        name: "dot",
+        sig: "pub fn dot(a: &[i32], b: &[i32]) -> i32",
+        broken: "a[0] * b[0]",
+        fixed: "a.iter().zip(b).map(|(x, y)| x * y).sum()",
+        test: "assert_eq!(super::dot(&[2, 3], &[4, 5]), 23); assert_eq!(super::dot(&[], &[]), 0);",
+    },
 ];
 
-/// Arm index -> bug it fixes (three fix arms; the rest are decoys).
-pub const FIX_ARMS: [(usize, usize); 3] = [(0, 0), (2, 1), (4, 2)];
+/// Arm index -> bug it fixes (four fix arms; the rest are decoys).
+pub const FIX_ARMS: [(usize, usize); 4] = [(0, 2), (2, 0), (4, 1), (1, 3)];
 
 /// Bug fixed by an arm, if any.
 pub fn fix_for(action: usize) -> Option<usize> {
@@ -213,7 +220,7 @@ mod tests {
     }
 
     #[test]
-    fn three_fix_arms_one_per_bug_and_two_decoys() {
+    fn four_fix_arms_one_per_bug_and_one_decoy() {
         let mut bugs: Vec<usize> = FIX_ARMS.iter().map(|(_, b)| *b).collect();
         bugs.sort_unstable();
         bugs.dedup();
@@ -223,7 +230,7 @@ mod tests {
             assert!(is_known_fix(*arm));
         }
         let decoys: Vec<usize> = (0..ACTIONS.len()).filter(|a| !is_known_fix(*a)).collect();
-        assert_eq!(decoys.len(), 2);
+        assert_eq!(decoys.len(), 1);
     }
 
     #[test]
@@ -239,7 +246,6 @@ mod tests {
             assert!(all.contains(bug.fixed));
         }
         // Decoys never change the source.
-        assert_eq!(project_source(&[1]), none);
         assert_eq!(project_source(&[3]), none);
         // Repeating an applied arm is idempotent.
         assert_eq!(project_source(&[0, 0]), project_source(&[0]));
@@ -276,7 +282,7 @@ mod tests {
         let (passed, failed, failed_bugs, _) = run_tests(&dir).unwrap();
         assert_eq!(passed, 0);
         assert_eq!(failed, BUGS.len());
-        assert_eq!(failed_bugs, vec![0, 1, 2], "every bug test reported");
+        assert_eq!(failed_bugs, vec![0, 1, 2, 3], "every bug test reported");
     }
 
     #[test]
@@ -284,7 +290,7 @@ mod tests {
         assert!(fixed_functions(&[]).is_empty());
         assert_eq!(fixed_functions(&[2]), vec!["mul"]);
         assert_eq!(fixed_functions(&[4, 2]), vec!["mul", "area"]);
-        assert!(fixed_functions(&[1, 3]).is_empty(), "decoys fix nothing");
+        assert!(fixed_functions(&[3]).is_empty(), "the decoy fixes nothing");
     }
 
     #[test]
@@ -307,13 +313,13 @@ mod tests {
         let (passed, failed, failed_bugs, tail) = run_tests(&dir).unwrap();
         assert_eq!(passed, 0, "dependent patch must not pay yet: {tail}");
         assert_eq!(failed, BUGS.len());
-        assert_eq!(failed_bugs, vec![0, 1, 2]);
-        // Fix the dependency too: mul + area pass now (add is still broken).
+        assert_eq!(failed_bugs, vec![0, 1, 2, 3]);
+        // Fix the dependency too: mul + area pass now (add/dot still broken).
         write_project(&dir, &[2, 4]).unwrap();
         let (passed, failed, failed_bugs, tail) = run_tests(&dir).unwrap();
         assert_eq!(passed, 2, "mul+area must pass: {tail}");
-        assert_eq!(failed, 1, "add is still broken: {tail}");
-        assert_eq!(failed_bugs, vec![0]);
+        assert_eq!(failed, 2, "add and dot are still broken: {tail}");
+        assert_eq!(failed_bugs, vec![2, 3]);
     }
 
     #[test]

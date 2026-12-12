@@ -295,6 +295,18 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-25 evidence (done 2026-12-12)
+
+- пісочниця виросла до **4 багів** (`mul`, `area` (залежить від `mul`), `add`,
+  `dot` на зрізах) - 4 fix-arms + **1 деко́й**; епізод потребує чотирьох
+  продуктивних патчів
+- реальні `cargo test` докази: усі fixed -> **4 passed**; `[mul, area]` ->
+  **2 passed / 2 failed** (add, dot); `[area]` -> **0** (залежність)
+- live 10-round запит: **4 раунди -> 4/4**, без марних раундів (error-driven
+  candidates працюють і на довшому епізоді)
+- `cargo xtask verify` зелений
+- board ticket FF-25 `t-1797091251846373100` closed `done`
+
 ## FF-24 evidence (done 2026-12-12)
 
 - **муха читає вивід тестів:** після кожного раунду failing-тести
