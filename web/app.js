@@ -348,7 +348,7 @@ $("btn-term").onclick = async () => {
   await refreshState(); await refreshConsole();
 };
 $("btn-code").onclick = async () => {
-  const v = await postJson("/api/lab/coding", { rounds: 6 });
+  const v = await postJson("/api/lab/coding", { rounds: 10 });
   const last = (v.rounds || []).slice(-1)[0] || {};
   const best = (v.policy || []).slice().sort((a, b) => b.value - a.value)[0] || {};
   const fixed = (last.fixed || []).join(",") || "-";

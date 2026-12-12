@@ -60,7 +60,8 @@ const BUGS: [Bug; 4] = [
     Bug {
         name: "dot",
         sig: "pub fn dot(a: &[i32], b: &[i32]) -> i32",
-        broken: "a[0] * b[0]",
+        // Does not compile: sum::<f32>() is an f32, the fn returns i32.
+        broken: "a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>()",
         fixed: "a.iter().zip(b).map(|(x, y)| x * y).sum()",
         test: "assert_eq!(super::dot(&[2, 3], &[4, 5]), 23); assert_eq!(super::dot(&[], &[]), 0);",
     },
@@ -196,13 +197,19 @@ pub fn run_tests(dir: &Path) -> Result<(usize, usize, Vec<usize>, String), Strin
         .map_err(|e| format!("spawn cargo: {e}"))?;
     let mut text = String::from_utf8_lossy(&out.stderr).to_string();
     text.push_str(&String::from_utf8_lossy(&out.stdout));
-    let (passed, failed) = parse_test_summary(&text)
-        .ok_or_else(|| format!("no test summary in cargo output: {text}"))?;
+    let tail: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let tail = tail[tail.len().saturating_sub(6)..].join("\n");
+    // No summary is honest only when the crate did not compile: nothing ran,
+    // and the failing test names are unknown (the error-driven loop then falls
+    // back to all arms).
+    let Some((passed, failed)) = parse_test_summary(&text) else {
+        if text.contains("error[") || text.contains("error:") {
+            return Ok((0, BUGS.len(), Vec::new(), tail));
+        }
+        return Err(format!("no test summary in cargo output: {text}"));
+    };
     let failed_bugs = parse_failed_tests(&text);
-    let mut lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-    let keep = lines.len().saturating_sub(6);
-    lines.drain(..keep);
-    Ok((passed, failed, failed_bugs, lines.join("\n")))
+    Ok((passed, failed, failed_bugs, tail))
 }
 
 /// Unified-ish line diff (no headers): common lines are dropped, removed
@@ -326,10 +333,15 @@ mod tests {
     fn unfixed_project_really_fails() {
         let dir = scratch("none-fixed");
         write_project(&dir, &[]).unwrap();
-        let (passed, failed, failed_bugs, _) = run_tests(&dir).unwrap();
+        let (passed, failed, failed_bugs, tail) = run_tests(&dir).unwrap();
         assert_eq!(passed, 0);
         assert_eq!(failed, BUGS.len());
-        assert_eq!(failed_bugs, vec![0, 1, 2, 3], "every bug test reported");
+        // The dot bug does not compile, so no test names are reported.
+        assert!(
+            failed_bugs.is_empty(),
+            "compile error hides the tests: {tail}"
+        );
+        assert!(tail.contains("error"), "compiler error in the tail: {tail}");
     }
 
     #[test]
@@ -360,13 +372,13 @@ mod tests {
         let (passed, failed, failed_bugs, tail) = run_tests(&dir).unwrap();
         assert_eq!(passed, 0, "dependent patch must not pay yet: {tail}");
         assert_eq!(failed, BUGS.len());
-        assert_eq!(failed_bugs, vec![0, 1, 2, 3]);
-        // Fix the dependency too: mul + area pass now (add/dot still broken).
-        write_project(&dir, &[2, 4]).unwrap();
+        assert!(failed_bugs.is_empty(), "still a compile error");
+        // Fix the dependency and the compile error: mul + area + dot pass now.
+        write_project(&dir, &[1, 2, 4]).unwrap();
         let (passed, failed, failed_bugs, tail) = run_tests(&dir).unwrap();
-        assert_eq!(passed, 2, "mul+area must pass: {tail}");
-        assert_eq!(failed, 2, "add and dot are still broken: {tail}");
-        assert_eq!(failed_bugs, vec![2, 3]);
+        assert_eq!(passed, 3, "mul+area+dot must pass: {tail}");
+        assert_eq!(failed, 1, "add is still broken: {tail}");
+        assert_eq!(failed_bugs, vec![2]);
     }
 
     #[test]

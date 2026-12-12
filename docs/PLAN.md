@@ -295,6 +295,21 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-27 evidence (done 2026-12-12)
+
+- **компіляційний баг:** `dot` тепер ill-typed (`sum::<f32>()` з функції `-> i32`);
+  поки патч не застосовано, крейт не компілюється і жоден тест не запускається
+- `run_tests`: якщо summary немає і cargo реально надрукував помилку ->
+  `(0, BUGS.len(), без імен тестів, tail)`; error-driven набір кандидатів тоді
+  відкочується на всі arms, а вже застосовані логічні патчі платять лише після
+  фіксу компіляції
+- реальні `cargo test` докази: unfixed -> **0**; `[dot, mul, area]` ->
+  **3 passed / 1 failed** (`add`); усі -> **4 passed**
+- live 10-round: **4 раунди -> 4/4**; нагороди `-0.1 -> +2.0 -> +1 -> +1`
+  (фікс компіляції розблокував два тести одразу)
+- `cargo xtask verify` зелений
+- board ticket FF-27 `t-1797092104198244300` closed `done`
+
 ## FF-26 evidence (done 2026-12-12)
 
 - **справжній diff патча в Rust:** `sandbox::line_diff(before, after)` - LCS,
