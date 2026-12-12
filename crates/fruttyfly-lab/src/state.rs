@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use fruttyfly_core::{Affordance, Organism, TickReport};
+use fruttyfly_core::{Affordance, Checkpoint, Organism, TickReport};
 use fruttyfly_hub::{forward, HubClient, UreqTransport};
 use serde_json::{json, Value};
 use tokio::sync::broadcast;
@@ -658,6 +658,42 @@ impl LabState {
             Err(e) => {
                 self.log("load", format!("checkpoint load failed: {e}"));
                 json!({ "ok": false, "action": "load", "error": e })
+            }
+        }
+    }
+
+    /// The fly's full v2 state as JSON (for transfer between sessions).
+    pub fn checkpoint_json(&self) -> Value {
+        match serde_json::to_value(self.organism.checkpoint()) {
+            Ok(cp) => json!({
+                "ok": true,
+                "seed": self.organism.seed,
+                "tick": self.organism.tick,
+                "checkpoint": cp,
+            }),
+            Err(e) => json!({ "ok": false, "error": e.to_string() }),
+        }
+    }
+
+    /// Restore the fly from a pasted checkpoint (validated by `Organism::restore`).
+    pub fn import_checkpoint(&mut self, cp: Checkpoint) -> Value {
+        match Organism::restore(&cp) {
+            Ok(org) => {
+                self.seed = org.seed;
+                self.organism = org;
+                self.last = None;
+                self.log(
+                    "load",
+                    format!(
+                        "checkpoint imported (seed {}, t{})",
+                        self.seed, self.organism.tick
+                    ),
+                );
+                json!({ "ok": true, "seed": self.seed, "tick": self.organism.tick })
+            }
+            Err(e) => {
+                self.log("load", format!("checkpoint import failed: {e}"));
+                json!({ "ok": false, "error": e })
             }
         }
     }

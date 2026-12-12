@@ -53,7 +53,11 @@ pub fn router(lab: SharedLab) -> Router {
         .route("/api/lab/terminal", post(api_terminal))
         .route("/api/lab/bench", post(api_bench))
         .route("/api/lab/coding", post(api_coding))
-        .route("/api/lab/checkpoint", post(api_checkpoint))
+        .route(
+            "/api/lab/checkpoint",
+            get(api_checkpoint_export).post(api_checkpoint),
+        )
+        .route("/api/lab/checkpoint/import", post(api_checkpoint_import))
         .route("/api/lab/connectome", get(api_connectome))
         .route(
             "/api/lab/connectome/validate",
@@ -687,6 +691,23 @@ async fn api_checkpoint(
     }
 }
 
+async fn api_checkpoint_export(State(lab): State<SharedLab>) -> Json<Value> {
+    match LabState::lock(&lab) {
+        Ok(l) => Json(l.checkpoint_json()),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_checkpoint_import(
+    State(lab): State<SharedLab>,
+    Json(cp): Json<fruttyfly_core::Checkpoint>,
+) -> Json<Value> {
+    match LabState::lock(&lab) {
+        Ok(mut l) => Json(l.import_checkpoint(cp)),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct ResetReq {
     seed: Option<u64>,
@@ -1072,6 +1093,80 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(body_json(bad).await["ok"], false);
+    }
+
+    #[tokio::test]
+    async fn checkpoint_export_import_roundtrips_the_fly() {
+        let lab = LabState::shared(3);
+        {
+            let mut l = LabState::lock(&lab).unwrap();
+            l.tick(5);
+        }
+        let app = router(lab);
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/lab/checkpoint")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["ok"], true);
+        assert_eq!(v["tick"], 5);
+        assert_eq!(v["seed"], 3);
+        let cp = v["checkpoint"].clone();
+        // Import into a different lab: the fly arrives at the same tick.
+        let other = router(LabState::shared(9));
+        let res = other
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/checkpoint/import")
+                    .header("content-type", "application/json")
+                    .body(Body::from(cp.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["ok"], true, "{v}");
+        assert_eq!(v["tick"], 5);
+        assert_eq!(v["seed"], 3);
+    }
+
+    #[tokio::test]
+    async fn checkpoint_import_rejects_a_bad_version() {
+        let lab = LabState::shared(1);
+        let app = router(lab);
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/lab/checkpoint")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let mut cp = body_json(res).await["checkpoint"].clone();
+        cp["version"] = json!(99);
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/checkpoint/import")
+                    .header("content-type", "application/json")
+                    .body(Body::from(cp.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["ok"], false);
+        assert!(v["error"].as_str().unwrap().contains("version"), "{v}");
     }
 
     #[tokio::test]

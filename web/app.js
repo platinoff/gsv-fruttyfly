@@ -452,6 +452,21 @@ $("btn-conn-validate").onclick = async () => {
     ? `valid ConnectomeConfig - ${v.neurons} neurons, ${v.edges} edges`
     : `invalid - ${v.error}`;
 };
+$("btn-cp-export").onclick = async () => {
+  const v = await getJson("/api/lab/checkpoint");
+  if (!v.ok) { say(`checkpoint export failed - ${v.error}`); return; }
+  $("cp-json").value = JSON.stringify(v.checkpoint);
+  $("cp-out").textContent = `exported seed ${v.seed} t${v.tick}`;
+};
+$("btn-cp-import").onclick = async () => {
+  const text = $("cp-json").value.trim();
+  if (!text) { say("nothing to import - export or paste a checkpoint JSON"); return; }
+  let cp;
+  try { cp = JSON.parse(text); } catch (e) { $("cp-out").textContent = `invalid JSON - ${e.message}`; return; }
+  const v = await postJson("/api/lab/checkpoint/import", cp);
+  $("cp-out").textContent = v.ok ? `imported seed ${v.seed} t${v.tick}` : `import failed - ${v.error}`;
+  if (v.ok) { state.trail = []; await refreshState(); await refreshConsole(); }
+};
 $("btn-wasm50").onclick = () => renderWasm(wasmStep(50), state.last);
 $("btn-wasm-train").onclick = () => {
   if (!wasm.exports) return;

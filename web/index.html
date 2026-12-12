@@ -146,6 +146,15 @@
       <div id="conn-out" class="muted mono" style="font-size:11px"></div>
     </div>
     <div class="panel">
+      <h2>Checkpoint transfer - move the fly between sessions</h2>
+      <div class="row">
+        <button id="btn-cp-export" title="write the fly's full v2 state into the box below">Export JSON</button>
+        <button id="btn-cp-import" title="restore the fly from the JSON in the box (validated, replaces the living fly)">Import JSON</button>
+      </div>
+      <textarea id="cp-json" class="console" style="width:100%;height:110px;margin-top:8px;color:inherit;border:1px solid var(--line)" placeholder="export, or paste a checkpoint JSON"></textarea>
+      <div id="cp-out" class="muted mono" style="font-size:11px"></div>
+    </div>
+    <div class="panel">
       <h2>Mesh brain - neurons on peers</h2>
       <div class="mono" style="font-size:12px">
         mesh <b id="mb-status">off</b> - last round <b id="mb-latency">-</b> ms - <b id="mb-rate">-</b> ticks/s<br>
