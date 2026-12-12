@@ -51,6 +51,7 @@ pub fn router(lab: SharedLab) -> Router {
         .route("/api/lab/auto", post(api_auto))
         .route("/api/lab/learning", post(api_learning))
         .route("/api/lab/terminal", post(api_terminal))
+        .route("/api/lab/bench", post(api_bench))
         .route("/api/lab/coding", post(api_coding))
         .route("/api/lab/checkpoint", post(api_checkpoint))
         .route("/api/lab/reset", post(api_reset))
@@ -420,7 +421,6 @@ struct CodingReq {
     rounds: Option<u32>,
     episodes: Option<u32>,
 }
-
 /// One coding episode's outcome.
 struct CodingEpisode {
     rounds: Vec<Value>,
@@ -595,6 +595,69 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
         "tests_total": last.tests_total,
         "policy": policy,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+struct BenchReq {
+    kind: String,
+    seeds: Option<u32>,
+    ticks: Option<u64>,
+    episodes: Option<u32>,
+}
+
+/// The two research instruments from the terminal, run off the async runtime.
+/// Short defaults keep the page responsive; the verdict is allowed to be
+/// "no clear effect" - that is a result, not a failure.
+async fn api_bench(State(lab): State<SharedLab>, Json(req): Json<BenchReq>) -> Json<Value> {
+    let kind = req.kind.clone();
+    let seeds = req.seeds.unwrap_or(1).clamp(1, 10);
+    let ticks = req.ticks.unwrap_or(300).clamp(50, 5000);
+    let episodes = req.episodes.unwrap_or(2).clamp(1, 20);
+    let run = tokio::task::spawn_blocking(move || match kind.as_str() {
+        "learn" => serde_json::to_value(fruttyfly_core::run_learning_benchmark(seeds, ticks)),
+        "foraging" => serde_json::to_value(fruttyfly_core::run_foraging_benchmark(
+            seeds, episodes, ticks,
+        )),
+        _ => Ok(json!(null)),
+    })
+    .await;
+    let bench = match run {
+        Ok(Ok(v)) if !v.is_null() => v,
+        Ok(Ok(_)) => {
+            return Json(json!({
+                "ok": false,
+                "error": format!("unknown bench kind `{}` (learn|foraging)", req.kind),
+            }))
+        }
+        Ok(Err(e)) => return Json(json!({ "ok": false, "error": e.to_string() })),
+        Err(e) => return Json(json!({ "ok": false, "error": format!("join: {e}") })),
+    };
+    let verdict = bench["verdict"]
+        .as_str()
+        .map(str::to_string)
+        .or_else(|| {
+            bench["rows"].as_array().and_then(|rows| {
+                rows.first()
+                    .and_then(|r| r["verdict"].as_str())
+                    .map(str::to_string)
+            })
+        })
+        .unwrap_or_else(|| "-".to_string());
+    if let Ok(mut l) = LabState::lock(&lab) {
+        l.log(
+            "bench",
+            format!(
+                "{} bench seeds={seeds} ticks={ticks}{} -> {verdict}",
+                req.kind,
+                if req.kind == "foraging" {
+                    format!(" episodes={episodes}")
+                } else {
+                    String::new()
+                }
+            ),
+        );
+    }
+    Json(json!({ "ok": true, "kind": req.kind, "verdict": verdict, "bench": bench }))
 }
 
 #[derive(Debug, Deserialize)]
@@ -890,6 +953,43 @@ mod tests {
         let warm = body_json(post(r#"{"enabled":true}"#).await.unwrap()).await;
         assert_eq!(warm["enabled"], true);
         assert!(LabState::lock(&lab).unwrap().organism.learning_enabled);
+    }
+
+    #[tokio::test]
+    async fn bench_endpoint_runs_the_learning_benchmark() {
+        let app = router(LabState::shared(1));
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/bench")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"kind":"learn","seeds":1,"ticks":50}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["ok"], true);
+        assert_eq!(v["bench"]["seeds"], 1);
+        assert!(v["bench"]["verdict"].is_string());
+    }
+
+    #[tokio::test]
+    async fn bench_endpoint_rejects_an_unknown_kind() {
+        let app = router(LabState::shared(1));
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/bench")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"kind":"nope"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(body_json(res).await["ok"], false);
     }
 
     #[tokio::test]

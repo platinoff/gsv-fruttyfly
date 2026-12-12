@@ -404,6 +404,38 @@ $("btn-learning").onclick = async () => {
   await refreshState();
   await refreshConsole();
 };
+async function runBench(kind) {
+  const btn = $(kind === "learn" ? "btn-bench-learn" : "btn-bench-forage");
+  if (btn.disabled) return;
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Running…";
+  try {
+    const body = kind === "learn" ? { kind, seeds: 1, ticks: 300 } : { kind, seeds: 1, episodes: 2, ticks: 300 };
+    const v = await postJson("/api/lab/bench", body);
+    if (!v.ok) { say(`bench failed - ${v.error}`); return; }
+    const lines = [];
+    if (v.kind === "learn") {
+      const b = v.bench;
+      lines.push(`learn: trained ${fmt(b.trained_reward)} vs frozen ${fmt(b.control_reward)} reward - meals ${b.trained_meals}/${b.control_meals} - drift ${fmt(b.trained_weight_drift)}/${fmt(b.control_weight_drift)}`);
+      lines.push(`verdict: ${b.verdict}`);
+    } else {
+      for (const r of v.bench.rows) lines.push(`food ${r.food}: learned ${fmt(r.trained_reward)} frozen ${fmt(r.frozen_reward)} random ${fmt(r.random_reward)} -> ${r.verdict}`);
+    }
+    $("bench-out").replaceChildren(...lines.map((l) => {
+      const d = document.createElement("div");
+      d.textContent = l;
+      return d;
+    }));
+  } catch (e) {
+    say(`bench failed - ${e.message || e}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+$("btn-bench-learn").onclick = () => runBench("learn");
+$("btn-bench-forage").onclick = () => runBench("foraging");
 $("btn-wasm50").onclick = () => renderWasm(wasmStep(50), state.last);
 $("btn-wasm-train").onclick = () => {
   if (!wasm.exports) return;
