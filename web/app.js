@@ -2,7 +2,7 @@
 // No framework, no build step - the wasm brain build is served separately.
 "use strict";
 const $ = (id) => document.getElementById(id);
-const state = { last: null, consoleCursor: 0, trail: [], sseOpen: false };
+const state = { last: null, consoleCursor: 0, trail: [], sseOpen: false, codeHistory: [] };
 const fps = { frames: 0, value: 0 };
 const TOKEN = new URLSearchParams(location.search).get("token");
 function withToken(url) {
@@ -354,6 +354,19 @@ $("btn-code").onclick = async () => {
   const last = (v.rounds || []).slice(-1)[0] || {};
   const best = (v.policy || []).slice().sort((a, b) => b.value - a.value)[0] || {};
   say(`coding: ${eps.length} episodes [${curve} rounds] - last ${last.action || "-"} ${last.tests_passed ?? "?"}/${last.tests_total ?? "?"} tests - best ${best.affordance || "-"} v ${fmt(best.value)}`);
+  const lines = [];
+  eps.forEach((e, i) => lines.push(`E${i + 1}: ${e.rounds} rounds - ${e.tests_passed}/${e.tests_total} tests - reward ${fmt(e.reward_sum)}`));
+  (v.rounds || []).forEach((r, i) => {
+    lines.push(`  R${i + 1} ${r.action} ${r.reward >= 0 ? "+" : ""}${fmt(r.reward)} -> ${r.tests_passed}/${r.tests_total}`);
+    if (r.diff) r.diff.split("\n").forEach((l) => lines.push(`    ${l}`));
+  });
+  state.codeHistory.unshift(...lines);
+  state.codeHistory = state.codeHistory.slice(0, 200);
+  $("code-history").replaceChildren(...state.codeHistory.map((l) => {
+    const d = document.createElement("div");
+    d.textContent = l;
+    return d;
+  }));
   await refreshState(); await refreshConsole();
 };
 $("btn-save").onclick = async () => { const v = await postJson("/api/lab/checkpoint", { action: "save" }); say(v.ok ? `saved t${v.tick}` : `save failed - ${v.error}`); };

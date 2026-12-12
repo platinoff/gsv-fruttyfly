@@ -295,6 +295,17 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-33 evidence (done 2026-12-12)
+
+- **історія coding-раундів у лабі:** панель `Coding history` - рядок на епізод
+  (rounds, tests, reward) і на раунд (arm, нагорода, тести, рядки diff), у стані
+  сторінки (останні 200 рядків), рендер через `textContent` (без innerHTML)
+- live у браузері: `E1: 4 rounds - 4/4 tests - reward 3.90` …,
+  `coding: 5 episodes [4→5→4→4→4 rounds] - last mesh-compute 4/4 tests`
+- лише JS/HTML-скло, Rust не змінювався; `cargo build -p fruttyfly-cli` з новими
+  include_str! пройшов
+- board ticket FF-33 `t-1797094445286562200` closed `done`
+
 ## FF-32 evidence (done 2026-12-12)
 
 - **результат кодингу годує мозок:** замість сирого `policy.reinforce` раунд
