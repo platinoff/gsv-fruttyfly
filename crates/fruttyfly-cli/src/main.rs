@@ -113,11 +113,13 @@ enum Command {
         #[arg(long)]
         token: Option<String>,
     },
-    /// Print the circuit layout.
+    /// Print the circuit layout or import an external connectome subset.
     Connectome {
         /// Machine-readable output.
         #[arg(long)]
         json: bool,
+        #[command(subcommand)]
+        action: Option<ConnectomeAction>,
     },
     /// One fly snapshot after a short warm-up.
     Fly {
@@ -172,6 +174,21 @@ enum Command {
         #[arg(long, default_value_t = 5000)]
         ticks: u64,
         /// Machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ConnectomeAction {
+    /// Import a FlyWire connectivity subset (Zenodo, CC BY 4.0) and print the derived topology.
+    ImportFlywire {
+        /// FlyWireSubset JSON (connectivity only - the CC BY-NC annotations are rejected).
+        file: PathBuf,
+        /// Edge weight per synapse.
+        #[arg(long, default_value_t = 1.0)]
+        weight_per_synapse: f32,
+        /// Machine-readable output (the full ConnectomeConfig).
         #[arg(long)]
         json: bool,
     },
@@ -248,7 +265,14 @@ async fn run(cli: Cli) -> Result<(), String> {
             allow_lan,
             token,
         } => lab(cli.seed, &cli.hub, port, allow_lan, token).await,
-        Command::Connectome { json } => connectome(cli.seed, json),
+        Command::Connectome { json, action } => match action {
+            Some(ConnectomeAction::ImportFlywire {
+                file,
+                weight_per_synapse,
+                json,
+            }) => import_flywire(&file, weight_per_synapse, json),
+            None => connectome(cli.seed, json),
+        },
         Command::Fly {
             json,
             watch,
@@ -533,6 +557,46 @@ fn generate_token() -> String {
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
     format!("{:016x}{:08x}", nanos, std::process::id())
+}
+
+/// Import a FlyWire connectivity subset and print the derived connectome.
+/// License-gated by `FlywireSubset::from_json` (CC BY 4.0 only); no data is
+/// copied into the repo - the subset file stays where the owner put it.
+fn import_flywire(
+    file: &std::path::Path,
+    weight_per_synapse: f32,
+    json: bool,
+) -> Result<(), String> {
+    let text =
+        std::fs::read_to_string(file).map_err(|e| format!("read {}: {e}", file.display()))?;
+    let subset =
+        fruttyfly_core::flywire::FlywireSubset::from_json(&text).map_err(|e| e.to_string())?;
+    let config = subset
+        .to_connectome_config(weight_per_synapse)
+        .map_err(|e| e.to_string())?;
+    let total_weight: f32 = config.edges.iter().map(|e| e.weight).sum();
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "flywire subset: {} neurons, {} edges, dt {:.3} ms, total weight {:.3}",
+            config.neurons.len(),
+            config.edges.len(),
+            config.dt_ms,
+            total_weight
+        );
+        println!("  weight_per_synapse {weight_per_synapse}");
+        for n in config.neurons.iter().take(5) {
+            println!("  {} ({})", n.name, n.role);
+        }
+        if config.neurons.len() > 5 {
+            println!("  ... {} more", config.neurons.len() - 5);
+        }
+    }
+    Ok(())
 }
 
 fn connectome(seed: u64, json: bool) -> Result<(), String> {
