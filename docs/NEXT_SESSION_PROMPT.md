@@ -7,11 +7,9 @@
 1. Прочитай глобальне: `S:/rust/GSV/AGENTS.md` + `docs/gsv/GSV_AGI_PATH.md`.
 2. Прочитай локальне: `AGENTS.md`, `docs/HANDOFF_NEW_SESSION.md`, `docs/PLAN.md`.
 3. S0: диск, `git fetch`, `git status -sb`, `git log -1 --oneline` у цьому репо.
-4. Борд: `gsv_tickets` з `product=gsv-fruttyfly` -> відкритих тікетів немає;
-   наступний бенд - completeness band FF-38..FF-41 у
-   [`PLAN.md`](PLAN.md) §«Next band (2026-12-12) - completeness band»
-   (seed/toggle у лабі · FlyWire CLI · bench-панель · connectome round-trip):
-   створити тікет, заклеймити, один слайс на коміт.
+4. Борд: `gsv_tickets` з `product=gsv-fruttyfly` -> відкритих тікетів немає
+   (completeness band FF-38..FF-42 закрито 2026-12-12); наступний бенд -
+   лише за owner-піком, історія черг у [`PLAN.md`](PLAN.md).
 
 ## Середовище
 
