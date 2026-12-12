@@ -295,6 +295,16 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-29 evidence (done 2026-12-12)
+
+- **залежності-мережа, не ланцюг:** fixed-тіло `dot` теж викликає `mul`, тож
+  один зламаний `mul` блокує **два** патчі (`area`, `dot`)
+- реальні `cargo test`: `[dot, area]` fixed, `mul` broken -> **0 passed**;
+  `[dot, mul, area]` -> **3 passed / 1 failed** (`add`)
+- live 10-round: **4 раунди -> 4/4**; нагороди `-0.1, +1, +2, +1`
+- `cargo xtask verify` зелений
+- board ticket FF-29 `t-1797092698047617500` closed `done`
+
 ## FF-28 evidence (done 2026-12-12)
 
 - **без повторних патчів:** `sandbox::candidate_arms(failed_bugs, applied)` -

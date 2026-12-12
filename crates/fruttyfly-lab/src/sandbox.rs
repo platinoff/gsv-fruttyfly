@@ -62,7 +62,8 @@ const BUGS: [Bug; 4] = [
         sig: "pub fn dot(a: &[i32], b: &[i32]) -> i32",
         // Does not compile: sum::<f32>() is an f32, the fn returns i32.
         broken: "a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>()",
-        fixed: "a.iter().zip(b).map(|(x, y)| x * y).sum()",
+        // Second dependent of the fixed `mul`: one broken bug blocks two patches.
+        fixed: "a.iter().zip(b).map(|(x, y)| mul(*x, *y)).sum()",
         test: "assert_eq!(super::dot(&[2, 3], &[4, 5]), 23); assert_eq!(super::dot(&[], &[]), 0);",
     },
 ];
@@ -394,6 +395,14 @@ mod tests {
         assert_eq!(passed, 0, "dependent patch must not pay yet: {tail}");
         assert_eq!(failed, BUGS.len());
         assert!(failed_bugs.is_empty(), "still a compile error");
+        // dot and area are both fixed, but mul is not: both stay blocked.
+        write_project(&dir, &[1, 4]).unwrap();
+        let (passed, failed, _, tail) = run_tests(&dir).unwrap();
+        assert_eq!(
+            passed, 0,
+            "two dependents of a broken mul pay nothing: {tail}"
+        );
+        assert_eq!(failed, BUGS.len());
         // Fix the dependency and the compile error: mul + area + dot pass now.
         write_project(&dir, &[1, 2, 4]).unwrap();
         let (passed, failed, failed_bugs, tail) = run_tests(&dir).unwrap();
