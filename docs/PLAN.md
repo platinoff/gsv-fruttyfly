@@ -663,3 +663,36 @@ Owner pick 2026-12-12: continue per the updated plans. Source and live numbers:
 Not in the queue: brain size / KC sparse / LIF parameters (no evidence), more bandit
 heuristics on top of candidate pruning, any speculative/MTP path.
 
+## Next band (2026-12-12) - completeness band (FF-38..FF-41)
+
+Research pass over the current app state (code, API surface, page wiring, CLI,
+TZ/CONCEPT/RESEARCH) after FF-37, before picking the queue. Honest inventory:
+
+**Complete (do not redo):** spiking brain + MB learning + policy, per-population
+LIF, checkpoint v2 (reproduces the next tick), world/body/foraging + chemotaxis,
+hub wires (join/poll/chunk/register/weights_matvec), mesh KC->MBON compute,
+distributed mesh-forward, mesh-brain tick with budget/stop-rule, wasm brain in the
+page (init/step/train/state), lab ticker + speed slider + fps + adaptive polling,
+SSE console, spike raster, sandbox terminal, multi-step coding episodes with an
+honest reward, 226 tests.
+
+**Gaps found:**
+| Gap | Where | Why it matters |
+|---|---|---|
+| Reset cannot take a seed from the page; learning cannot be toggled | `web/app.js` sends `{}`; no `/api/lab/learning` route | Determinism and the learning-vs-frozen A/B are the product's core questions and stay CLI-only or fixed |
+| The FlyWire subset schema has no CLI path | `fruttyfly connectome` only prints the layout | FF-9 shipped the schema; the owner cannot run the experiment without writing code |
+| The two research instruments are terminal-only | `learn-bench` / `foraging-bench` exist in core | The lab should show the same verdicts the CLI prints |
+| Connectome JSON round-trip lives in core only | no lab endpoint / CLI | Import/export is implemented and tested but unreachable |
+
+Ranked queue (value / effort):
+
+| Ticket | What | Why |
+|---|---|---|
+| FF-38 | Lab: seed input on Reset + `POST /api/lab/learning` toggle (learning on/off, visible in the panel) | The observatory must be able to reproduce a run and freeze learning |
+| FF-39 | `fruttyfly connectome import-flywire <file> [--weight-per-synapse W] [--json]` | Completes the owner decision of FF-9 into a runnable experiment |
+| FF-40 | Lab benchmark panel: `POST /api/lab/bench {kind, seeds, ticks, episodes}` running LearnBench/ForagingBench on `spawn_blocking` + verdict rows in the page | The research instruments become visible where the fly lives |
+| FF-41 | Lab connectome export/import (download JSON, paste import) | Round-trip exists in core and is unreachable |
+
+Not in the queue: wasm ABI additions (`ff_train` already exists; the page comparator is
+honest as-is), brain size changes, any quality claim.
+
