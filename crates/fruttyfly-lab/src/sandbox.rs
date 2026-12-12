@@ -2,10 +2,12 @@
 //!
 //! The fly does not invent code. Its five-arm affordance policy picks patches
 //! for a three-function Rust crate; three arms fix exactly one bug each and two
-//! are decoys. The crate is written under `target/fly-sandbox` (its own
-//! workspace), the real tests run, and the newly passing tests pay the arm.
-//! That is the honest version of "learns to code" the model can support: it
-//! learns *which* patch fixes which failing test, not how to write one.
+//! are decoys. One bug depends on another (`area` calls `mul`), so its patch
+//! only pays once the dependency is fixed - patch order matters, like real code.
+//! The crate is written under `target/fly-sandbox` (its own workspace), the
+//! real tests run, and the newly passing tests pay the arm. That is the honest
+//! version of "learns to code" the model can support: it learns *which* patch
+//! fixes which failing test, not how to write one.
 
 use std::path::Path;
 
@@ -44,10 +46,11 @@ const BUGS: [Bug; 3] = [
         test: "assert_eq!(super::mul(2, 3), 6); assert_eq!(super::mul(-2, 4), -8);",
     },
     Bug {
-        sig: "pub fn clamp(x: i32, lo: i32, hi: i32) -> i32",
-        broken: "x",
-        fixed: "x.clamp(lo, hi)",
-        test: "assert_eq!(super::clamp(9, 0, 5), 5); assert_eq!(super::clamp(-3, 0, 5), 0);",
+        sig: "pub fn area(w: i32, h: i32) -> i32",
+        broken: "w + h",
+        // Depends on the fixed `mul`: a real patch, not a self-contained one.
+        fixed: "mul(w, h)",
+        test: "assert_eq!(super::area(2, 3), 6); assert_eq!(super::area(4, 4), 16);",
     },
 ];
 
@@ -222,5 +225,23 @@ mod tests {
         let (passed, failed, _) = run_tests(&dir).unwrap();
         assert_eq!(passed, 0);
         assert_eq!(failed, BUGS.len());
+    }
+
+    #[test]
+    fn dependent_patch_pays_only_after_its_dependency() {
+        // area (arm 4) is fixed but mul (arm 2) is not: the area test still fails.
+        let area_only = project_source(&[4]);
+        assert!(area_only.contains("mul(w, h)"), "area patch applied");
+        assert!(area_only.contains("a / b"), "mul still broken");
+        let dir = scratch("dependent");
+        write_project(&dir, &[4]).unwrap();
+        let (passed, failed, tail) = run_tests(&dir).unwrap();
+        assert_eq!(passed, 0, "dependent patch must not pay yet: {tail}");
+        assert_eq!(failed, BUGS.len());
+        // Fix the dependency too: mul + area pass now (add is still broken).
+        write_project(&dir, &[2, 4]).unwrap();
+        let (passed, failed, tail) = run_tests(&dir).unwrap();
+        assert_eq!(passed, 2, "mul+area must pass: {tail}");
+        assert_eq!(failed, 1, "add is still broken: {tail}");
     }
 }

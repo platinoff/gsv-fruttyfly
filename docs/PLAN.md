@@ -295,6 +295,21 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-22 evidence (done 2026-12-12)
+
+- продовження «муха кодить»: баги тепер **залежні**, як у реальному коді -
+  fixed-тіло `area(w,h)` викликає `mul(w,h)`, тож патч `area` не платить, поки
+  зламаний `mul`
+- unit-доказ на реальному `cargo test`: проєкт з `area` fixed і `mul` broken ->
+  **0/3** (залежний патч не дає нічого); `[mul, area]` -> **2 passed / 1 failed**
+  (`add` ще зламаний); усі три -> 3/3
+- live 10-round запит: 5 раундів -> **3/3**; порядок mesh-compute (+1 `add`),
+  vision-feed 0, ui-panel (+1 `mul`), console-log 0, checkpoint (+1 `area`) -
+  `area` заплатив лише після своєї залежності
+- чесний скоуп без змін: політика над патчами, не генератор коду
+- `cargo xtask verify` зелений
+- board ticket FF-22 `t-1797088997152111300` closed `done`
+
 ## FF-21 evidence (done 2026-12-12)
 
 - owner: «муху яка кодить треба» - FE-3 (один 5-arm раунд) розширено до
