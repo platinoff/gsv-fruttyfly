@@ -295,6 +295,18 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-30 evidence (done 2026-12-12)
+
+- **кілька епізодів + крива:** `POST /api/lab/coding {rounds, episodes}` - до 20
+  епізодів підряд, політика переживає епізоди; відповідь містить per-episode
+  summary (rounds, solved, reward_sum, tests) + детальні раунди останнього;
+  сторінка лабу просить 5 епізодів і друкує криву
+- live: rounds по епізодах **[4,5,4,4,4]**, reward_sum **[3.9,3.8,3.8,3.9,3.9]** -
+  крива плоска; чесно: вимірюваного покращення між епізодами немає, бо роботу
+  робить error-driven звуження кандидатів, а не значення bandit'а
+- `cargo xtask verify` зелений
+- board ticket FF-30 `t-1797092982358814800` closed `done`
+
 ## FF-29 evidence (done 2026-12-12)
 
 - **залежності-мережа, не ланцюг:** fixed-тіло `dot` теж викликає `mul`, тож

@@ -405,31 +405,53 @@ async fn api_terminal(State(lab): State<SharedLab>, Json(req): Json<TerminalReq>
 #[derive(Debug, Deserialize)]
 struct CodingReq {
     rounds: Option<u32>,
+    episodes: Option<u32>,
 }
 
-/// Coding rounds: multi-step episode. The fly's policy picks a patch arm, the
-/// cumulative patch set is written under `target/fly-sandbox`, the real tests
-/// run, and the delta of passing tests pays the arm. The brain is a policy over
-/// patches, not a code generator - it learns which patch fixes which failing
-/// test, not how to write one.
-async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) -> Json<Value> {
-    let rounds = req.rounds.unwrap_or(6).clamp(1, 20);
+/// One coding episode's outcome.
+struct CodingEpisode {
+    rounds: Vec<Value>,
+    tests_passed: usize,
+    tests_total: usize,
+    reward_sum: f32,
+    solved: bool,
+}
+
+impl CodingEpisode {
+    fn summary_json(&self) -> Value {
+        json!({
+            "rounds": self.rounds.len(),
+            "solved": self.solved,
+            "tests_passed": self.tests_passed,
+            "tests_total": self.tests_total,
+            "reward_sum": self.reward_sum,
+        })
+    }
+}
+
+/// One coding episode: multi-step, error-driven. The fly's policy picks a
+/// patch arm, the cumulative patch set is written under `target/fly-sandbox`,
+/// the real tests run, and the delta of passing tests pays the arm. The brain
+/// is a policy over patches, not a code generator - it learns which patch fixes
+/// which failing test, not how to write one.
+async fn run_coding_episode(lab: &SharedLab, rounds: u32) -> Result<CodingEpisode, String> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fly-sandbox");
     let mut applied: Vec<usize> = Vec::new();
     let mut out = Vec::new();
     let mut last_passed = 0usize;
     let mut total = 0usize;
+    let mut reward_sum = 0f32;
     let mut last_source = crate::sandbox::project_source(&[]);
     // Round 1 is blind; later rounds read the failing tests and only offer the
     // arms that can address them (empty set falls back to all arms).
     let mut candidates: Vec<usize> = (0..crate::sandbox::ACTIONS.len()).collect();
     for _ in 0..rounds {
-        let action = match LabState::lock(&lab) {
+        let action = match LabState::lock(lab) {
             Ok(mut l) => {
                 let org = &mut l.organism;
                 org.policy.choose_from(&mut org.rng, &candidates).index()
             }
-            Err(e) => return Json(json!({ "ok": false, "error": e })),
+            Err(e) => return Err(e),
         };
         if !applied.contains(&action) {
             applied.push(action);
@@ -444,8 +466,8 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
         .await;
         let (passed, failed, failed_bugs, tail) = match run {
             Ok(Ok(v)) => v,
-            Ok(Err(e)) => return Json(json!({ "ok": false, "error": e })),
-            Err(e) => return Json(json!({ "ok": false, "error": format!("join: {e}") })),
+            Ok(Err(e)) => return Err(e),
+            Err(e) => return Err(format!("join: {e}")),
         };
         total = passed + failed;
         candidates = crate::sandbox::candidate_arms(&failed_bugs, &applied);
@@ -453,10 +475,11 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
         let diff = crate::sandbox::line_diff(&last_source, &source);
         last_source = source;
         let reward = crate::sandbox::round_reward(passed, last_passed);
+        reward_sum += reward;
         let gained = passed > last_passed;
         last_passed = passed;
         let name = crate::sandbox::ACTIONS.get(action).copied().unwrap_or("?");
-        if let Ok(mut l) = LabState::lock(&lab) {
+        if let Ok(mut l) = LabState::lock(lab) {
             if let Some(a) = fruttyfly_core::Affordance::from_index(action) {
                 l.organism.policy.reinforce(a, reward);
             }
@@ -489,6 +512,34 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
             break;
         }
     }
+    Ok(CodingEpisode {
+        solved: total > 0 && out.last().is_some_and(|r| r["passed"] == json!(true)),
+        rounds: out,
+        tests_passed: last_passed,
+        tests_total: total,
+        reward_sum,
+    })
+}
+
+/// Coding episodes: run `episodes` back-to-back (the policy persists between
+/// them) and report the per-episode curve plus the last episode in detail.
+async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) -> Json<Value> {
+    let rounds = req.rounds.unwrap_or(6).clamp(1, 20);
+    let episodes = req.episodes.unwrap_or(1).clamp(1, 20);
+    let mut summaries = Vec::new();
+    let mut last: Option<CodingEpisode> = None;
+    for _ in 0..episodes {
+        match run_coding_episode(&lab, rounds).await {
+            Ok(ep) => {
+                summaries.push(ep.summary_json());
+                last = Some(ep);
+            }
+            Err(e) => return Json(json!({ "ok": false, "error": e })),
+        }
+    }
+    let Some(last) = last else {
+        return Json(json!({ "ok": false, "error": "no episode ran" }));
+    };
     let policy = match LabState::lock(&lab) {
         Ok(l) => fruttyfly_core::Affordance::ALL
             .iter()
@@ -504,9 +555,10 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
     };
     Json(json!({
         "ok": true,
-        "rounds": out,
-        "tests_passed": last_passed,
-        "tests_total": total,
+        "episodes": summaries,
+        "rounds": last.rounds,
+        "tests_passed": last.tests_passed,
+        "tests_total": last.tests_total,
         "policy": policy,
     }))
 }
