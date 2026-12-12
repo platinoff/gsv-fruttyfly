@@ -137,6 +137,15 @@
       <div class="muted mono" style="font-size:11px">click an arm to force + reinforce it - epsilon <span id="policy-eps">-</span> - sampled every 20 ticks</div>
     </div>
     <div class="panel">
+      <h2>Connectome - topology round-trip</h2>
+      <div class="row">
+        <button id="btn-conn-export" title="write the living brain's topology into the box below">Export</button>
+        <button id="btn-conn-validate" title="validate the JSON in the box with the core reader (the running brain is never replaced)">Validate import</button>
+      </div>
+      <textarea id="conn-json" class="console" style="width:100%;height:110px;margin-top:8px;color:inherit;border:1px solid var(--line)" placeholder="export, or paste a ConnectomeConfig JSON"></textarea>
+      <div id="conn-out" class="muted mono" style="font-size:11px"></div>
+    </div>
+    <div class="panel">
       <h2>Mesh brain - neurons on peers</h2>
       <div class="mono" style="font-size:12px">
         mesh <b id="mb-status">off</b> - last round <b id="mb-latency">-</b> ms - <b id="mb-rate">-</b> ticks/s<br>

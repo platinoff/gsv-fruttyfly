@@ -54,6 +54,11 @@ pub fn router(lab: SharedLab) -> Router {
         .route("/api/lab/bench", post(api_bench))
         .route("/api/lab/coding", post(api_coding))
         .route("/api/lab/checkpoint", post(api_checkpoint))
+        .route("/api/lab/connectome", get(api_connectome))
+        .route(
+            "/api/lab/connectome/validate",
+            post(api_connectome_validate),
+        )
         .route("/api/lab/reset", post(api_reset))
         .route_layer(middleware::from_fn_with_state(lab.clone(), require_token));
     Router::new()
@@ -697,6 +702,37 @@ async fn api_reset(State(lab): State<SharedLab>, Json(req): Json<ResetReq>) -> J
     }
 }
 
+/// Export the living brain's topology (neurons + weighted edges + dt).
+/// Read-only: the checkpoint is the state container and the topology is
+/// seed-derived, so nothing replaces a running brain from JSON.
+async fn api_connectome(State(lab): State<SharedLab>) -> Json<Value> {
+    match LabState::lock(&lab) {
+        Ok(l) => {
+            let cfg = l.organism.brain.net.to_config();
+            Json(json!({
+                "ok": true,
+                "neurons": cfg.neurons.len(),
+                "edges": cfg.edges.len(),
+                "connectome": cfg,
+            }))
+        }
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
+/// Validate an imported `ConnectomeConfig` JSON (fail-loud) with the same
+/// reader the CLI uses and report its shape.
+async fn api_connectome_validate(body: String) -> Json<Value> {
+    match fruttyfly_core::Connectome::from_json(&body) {
+        Ok(c) => Json(json!({
+            "ok": true,
+            "neurons": c.neurons().len(),
+            "edges": c.edge_count(),
+        })),
+        Err(e) => Json(json!({ "ok": false, "error": e.to_string() })),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use axum::body::Body;
@@ -990,6 +1026,52 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(body_json(res).await["ok"], false);
+    }
+
+    #[tokio::test]
+    async fn connectome_endpoint_exports_and_validates() {
+        let lab = LabState::shared(1);
+        let app = router(lab);
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/lab/connectome")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let v = body_json(res).await;
+        assert_eq!(v["ok"], true);
+        assert!(v["neurons"].as_u64().unwrap() > 0);
+        assert!(v["edges"].as_u64().unwrap() > 0);
+        // A pasted config validates through the core reader.
+        let exported = v["connectome"].to_string();
+        let good = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/connectome/validate")
+                    .body(Body::from(exported))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(body_json(good).await["ok"], true);
+        // Garbage is rejected loudly, never silently.
+        let bad = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/connectome/validate")
+                    .body(Body::from("not json"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(body_json(bad).await["ok"], false);
     }
 
     #[tokio::test]

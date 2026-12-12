@@ -436,6 +436,22 @@ async function runBench(kind) {
 }
 $("btn-bench-learn").onclick = () => runBench("learn");
 $("btn-bench-forage").onclick = () => runBench("foraging");
+$("btn-conn-export").onclick = async () => {
+  const v = await getJson("/api/lab/connectome");
+  if (!v.ok) { say(`export failed - ${v.error}`); return; }
+  $("conn-json").value = JSON.stringify(v.connectome, null, 2);
+  $("conn-out").textContent = `exported ${v.neurons} neurons, ${v.edges} edges`;
+};
+$("btn-conn-validate").onclick = async () => {
+  const text = $("conn-json").value.trim();
+  if (!text) { say("nothing to validate - export or paste a ConnectomeConfig JSON"); return; }
+  let cfg;
+  try { cfg = JSON.parse(text); } catch (e) { $("conn-out").textContent = `invalid JSON - ${e.message}`; return; }
+  const v = await postJson("/api/lab/connectome/validate", cfg);
+  $("conn-out").textContent = v.ok
+    ? `valid ConnectomeConfig - ${v.neurons} neurons, ${v.edges} edges`
+    : `invalid - ${v.error}`;
+};
 $("btn-wasm50").onclick = () => renderWasm(wasmStep(50), state.last);
 $("btn-wasm-train").onclick = () => {
   if (!wasm.exports) return;
