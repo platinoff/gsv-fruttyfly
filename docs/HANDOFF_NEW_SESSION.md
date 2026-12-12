@@ -7,7 +7,7 @@
 | Репо | `S:/rust/gsv-fruttyfly` (portable plugin, MIT; remote `origin` = `github.com/platinoff/gsv-fruttyfly`, public, 2026-12-11) |
 | Версія | `0.1.0` (WASM-PERF band, 2026-12-10) |
 | HEAD | `de7183b` (FF-9) + `895896f` (CI workflow) + docs-коміт поверх; `main` = `origin/main` |
-| Тікети | FF-0…FF-20 · FF-21…FF-27 (multi-step coding episodes) · FE-1…FE-3 · WASM-PERF-0…4 · MESH-BRAIN MB-0…MB-4 **усі done** (FF-10 remote + CI закрито 2026-12-11) |
+| Тікети | FF-0…FF-20 · FF-21…FF-28 (multi-step coding episodes) · FE-1…FE-3 · WASM-PERF-0…4 · MESH-BRAIN MB-0…MB-4 **усі done** (FF-10 remote + CI закрито 2026-12-11) |
 | GSV-реєстрація | `S:/rust/GSV` (PRODUCTS.md + gsv.code-workspace), запушено на origin/main |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
 | Гейти | fmt ✓ · clippy `-D warnings` ✓ · **226 тестів** ✓ · `cargo xtask wasm` ✓ (188 719 B; wasm-opt -O3: -23.4% розміру, +25% часу → не прийнято) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · **mesh-forward 6/6 груп, max_err 0.0** · **mesh tick 34.6–43.3 s = 0.023–0.029 ticks/s, stop-rule за бюджетом живцем** · **mesh UI у браузері: 0 console errors, UI-тік 59.7 s** · lab live |

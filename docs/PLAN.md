@@ -295,6 +295,18 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-28 evidence (done 2026-12-12)
+
+- **без повторних патчів:** `sandbox::candidate_arms(failed_bugs, applied)` -
+  arms для ще зламаних тестів мінус уже застосовані; чистий хелпер з тестами.
+  Патч, заблокований залежністю, стає ефективним сам, коли залежність
+  виправлено, тож виключати його безпечно
+- live 10-round: **4 раунди -> 4/4**; нагороди `-0.1 -> +2.0 -> +1 -> +1`
+  (мінус лише там, де компіляційна помилка ховала список тестів і кандидатів
+  не було видно)
+- `cargo xtask verify` зелений
+- board ticket FF-28 `t-1797092481175652800` closed `done`
+
 ## FF-27 evidence (done 2026-12-12)
 
 - **компіляційний баг:** `dot` тепер ill-typed (`sum::<f32>()` з функції `-> i32`);

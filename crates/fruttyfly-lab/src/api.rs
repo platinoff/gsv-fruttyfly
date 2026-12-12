@@ -448,10 +448,7 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
             Err(e) => return Json(json!({ "ok": false, "error": format!("join: {e}") })),
         };
         total = passed + failed;
-        candidates = failed_bugs
-            .iter()
-            .filter_map(|b| crate::sandbox::arm_for_bug(*b))
-            .collect();
+        candidates = crate::sandbox::candidate_arms(&failed_bugs, &applied);
         let source = crate::sandbox::project_source(&applied);
         let diff = crate::sandbox::line_diff(&last_source, &source);
         last_source = source;

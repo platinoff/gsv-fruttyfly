@@ -86,6 +86,17 @@ pub fn arm_for_bug(bug: usize) -> Option<usize> {
         .map(|(arm, _)| *arm)
 }
 
+/// Arms worth trying next: one per still-failing bug, minus the arms whose
+/// patch is already applied (a repeat can only waste a round; a patch blocked
+/// by a dependency becomes effective by itself once the dependency is fixed).
+pub fn candidate_arms(failed_bugs: &[usize], applied: &[usize]) -> Vec<usize> {
+    failed_bugs
+        .iter()
+        .filter_map(|b| arm_for_bug(*b))
+        .filter(|a| !applied.contains(a))
+        .collect()
+}
+
 /// True when the arm fixes a bug (decoys are false).
 pub fn is_known_fix(action: usize) -> bool {
     fix_for(action).is_some()
@@ -350,6 +361,16 @@ mod tests {
         assert_eq!(fixed_functions(&[2]), vec!["mul"]);
         assert_eq!(fixed_functions(&[4, 2]), vec!["mul", "area"]);
         assert!(fixed_functions(&[3]).is_empty(), "the decoy fixes nothing");
+    }
+
+    #[test]
+    fn candidate_arms_skip_applied_and_unknown() {
+        // mul = bug 0 (arm 2), area = bug 1 (arm 4), add = bug 2 (arm 0), dot = bug 3 (arm 1).
+        assert_eq!(candidate_arms(&[0, 1], &[]), vec![2, 4]);
+        assert_eq!(candidate_arms(&[0, 1], &[2]), vec![4]);
+        assert!(candidate_arms(&[0], &[2]).is_empty(), "already applied");
+        assert!(candidate_arms(&[9], &[]).is_empty(), "unknown bug");
+        assert!(candidate_arms(&[], &[]).is_empty());
     }
 
     #[test]
