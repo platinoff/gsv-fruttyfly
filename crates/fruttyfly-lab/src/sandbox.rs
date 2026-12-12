@@ -147,13 +147,20 @@ pub fn fixed_functions(applied: &[usize]) -> Vec<&'static str> {
         .collect()
 }
 
-/// Reward of one coding round: the newly passing tests, or a small penalty
-/// when the round was wasted (decoy, repeat, or a patch whose dependency is
-/// still broken).
-pub fn round_reward(passed: usize, last_passed: usize) -> f32 {
-    match passed.checked_sub(last_passed) {
-        Some(gained) if gained > 0 => gained as f32,
-        _ => -0.1,
+/// Reward of one coding round (R3): newly passing tests pay the arm; a repeat
+/// or a round whose tests actually ran and gained nothing pays `-0.1`; a round
+/// where the tests could not run (compile error) pays `0` - that patch is not
+/// wasted, it can pay once compilation is fixed.
+pub fn round_reward(passed: usize, last_passed: usize, tests_ran: bool, repeated: bool) -> f32 {
+    if let Some(gained) = passed.checked_sub(last_passed) {
+        if gained > 0 {
+            return gained as f32;
+        }
+    }
+    if repeated || tests_ran {
+        -0.1
+    } else {
+        0.0
     }
 }
 
@@ -425,11 +432,29 @@ mod tests {
 
     #[test]
     fn round_reward_pays_gains_and_punishes_waste() {
-        assert_eq!(round_reward(1, 0), 1.0);
-        assert_eq!(round_reward(3, 1), 2.0);
-        assert_eq!(round_reward(1, 1), -0.1, "repeat pays nothing");
-        assert_eq!(round_reward(0, 0), -0.1, "decoy pays nothing");
-        assert_eq!(round_reward(0, 2), -0.1, "never a negative gain");
+        assert_eq!(round_reward(1, 0, true, false), 1.0);
+        assert_eq!(round_reward(3, 1, true, false), 2.0);
+        assert_eq!(round_reward(1, 1, true, false), -0.1, "repeat pays nothing");
+        assert_eq!(
+            round_reward(0, 0, true, false),
+            -0.1,
+            "tested decoy pays nothing"
+        );
+        assert_eq!(
+            round_reward(0, 2, true, false),
+            -0.1,
+            "never a negative gain"
+        );
+        assert_eq!(
+            round_reward(0, 0, false, false),
+            0.0,
+            "a compile-error round is not wasted: the patch can pay later"
+        );
+        assert_eq!(
+            round_reward(0, 0, false, true),
+            -0.1,
+            "a repeat is waste even when the tests could not run"
+        );
     }
 
     #[test]

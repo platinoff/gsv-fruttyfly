@@ -453,7 +453,8 @@ async fn run_coding_episode(lab: &SharedLab, rounds: u32) -> Result<CodingEpisod
             }
             Err(e) => return Err(e),
         };
-        if !applied.contains(&action) {
+        let repeated = applied.contains(&action);
+        if !repeated {
             applied.push(action);
         }
         let run_dir = dir.clone();
@@ -487,7 +488,10 @@ async fn run_coding_episode(lab: &SharedLab, rounds: u32) -> Result<CodingEpisod
         let source = crate::sandbox::project_source(&applied);
         let diff = crate::sandbox::line_diff(&last_source, &source);
         last_source = source;
-        let reward = crate::sandbox::round_reward(passed, last_passed);
+        // A compile error hides the failing tests: `run_tests` reports the bug
+        // count with no names. That round is not waste (R3).
+        let tests_ran = failed == 0 || !failed_bugs.is_empty();
+        let reward = crate::sandbox::round_reward(passed, last_passed, tests_ran, repeated);
         reward_sum += reward;
         let gained = passed > last_passed;
         last_passed = passed;
