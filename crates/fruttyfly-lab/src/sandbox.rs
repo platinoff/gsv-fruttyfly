@@ -22,6 +22,8 @@ pub const ACTIONS: [&str; 5] = [
 
 /// One intentionally broken function of the sandbox crate.
 struct Bug {
+    /// Function name (report/diff label).
+    name: &'static str,
     /// Function signature (the body follows in braces).
     sig: &'static str,
     /// Body shipped while the bug is unfixed.
@@ -34,18 +36,21 @@ struct Bug {
 
 const BUGS: [Bug; 3] = [
     Bug {
+        name: "add",
         sig: "pub fn add(a: i32, b: i32) -> i32",
         broken: "a - b",
         fixed: "a + b",
         test: "assert_eq!(super::add(2, 3), 5); assert_eq!(super::add(-1, 1), 0);",
     },
     Bug {
+        name: "mul",
         sig: "pub fn mul(a: i32, b: i32) -> i32",
         broken: "a / b",
         fixed: "a * b",
         test: "assert_eq!(super::mul(2, 3), 6); assert_eq!(super::mul(-2, 4), -8);",
     },
     Bug {
+        name: "area",
         sig: "pub fn area(w: i32, h: i32) -> i32",
         broken: "w + h",
         // Depends on the fixed `mul`: a real patch, not a self-contained one.
@@ -76,6 +81,24 @@ pub fn fixes_in(applied: &[usize]) -> Vec<usize> {
     bugs.sort_unstable();
     bugs.dedup();
     bugs
+}
+
+/// Names of the functions the applied arm set has fixed, in bug order.
+pub fn fixed_functions(applied: &[usize]) -> Vec<&'static str> {
+    fixes_in(applied)
+        .into_iter()
+        .filter_map(|b| BUGS.get(b).map(|bug| bug.name))
+        .collect()
+}
+
+/// Reward of one coding round: the newly passing tests, or a small penalty
+/// when the round was wasted (decoy, repeat, or a patch whose dependency is
+/// still broken).
+pub fn round_reward(passed: usize, last_passed: usize) -> f32 {
+    match passed.checked_sub(last_passed) {
+        Some(gained) if gained > 0 => gained as f32,
+        _ => -0.1,
+    }
 }
 
 /// The whole sandbox crate source for the applied arm set.
@@ -225,6 +248,23 @@ mod tests {
         let (passed, failed, _) = run_tests(&dir).unwrap();
         assert_eq!(passed, 0);
         assert_eq!(failed, BUGS.len());
+    }
+
+    #[test]
+    fn fixed_functions_follow_the_applied_set() {
+        assert!(fixed_functions(&[]).is_empty());
+        assert_eq!(fixed_functions(&[2]), vec!["mul"]);
+        assert_eq!(fixed_functions(&[4, 2]), vec!["mul", "area"]);
+        assert!(fixed_functions(&[1, 3]).is_empty(), "decoys fix nothing");
+    }
+
+    #[test]
+    fn round_reward_pays_gains_and_punishes_waste() {
+        assert_eq!(round_reward(1, 0), 1.0);
+        assert_eq!(round_reward(3, 1), 2.0);
+        assert_eq!(round_reward(1, 1), -0.1, "repeat pays nothing");
+        assert_eq!(round_reward(0, 0), -0.1, "decoy pays nothing");
+        assert_eq!(round_reward(0, 2), -0.1, "never a negative gain");
     }
 
     #[test]

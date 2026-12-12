@@ -444,7 +444,8 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
             Err(e) => return Json(json!({ "ok": false, "error": format!("join: {e}") })),
         };
         total = passed + failed;
-        let reward = passed as f32 - last_passed as f32;
+        let reward = crate::sandbox::round_reward(passed, last_passed);
+        let gained = passed > last_passed;
         last_passed = passed;
         let name = crate::sandbox::ACTIONS.get(action).copied().unwrap_or("?");
         if let Ok(mut l) = LabState::lock(&lab) {
@@ -454,10 +455,15 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
             l.log(
                 "code",
                 format!(
-                    "round {}: {name} -> {passed}/{total} tests ({reward:+.0})",
+                    "round {}: {name} -> {passed}/{total} tests ({reward:+.1})",
                     out.len() + 1
                 ),
             );
+            if gained {
+                for line in crate::sandbox::project_source(&applied).lines() {
+                    l.log("patch", line.to_string());
+                }
+            }
         }
         out.push(json!({
             "action": name,
@@ -465,6 +471,8 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
             "tests_passed": passed,
             "tests_total": total,
             "reward": reward,
+            "fixed": crate::sandbox::fixed_functions(&applied),
+            "source": crate::sandbox::project_source(&applied),
             "tail": tail,
         }));
         if failed == 0 {

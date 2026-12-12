@@ -351,7 +351,8 @@ $("btn-code").onclick = async () => {
   const v = await postJson("/api/lab/coding", { rounds: 6 });
   const last = (v.rounds || []).slice(-1)[0] || {};
   const best = (v.policy || []).slice().sort((a, b) => b.value - a.value)[0] || {};
-  say(`coding: ${(v.rounds || []).length} rounds - last ${last.action || "-"} ${last.tests_passed ?? "?"}/${last.tests_total ?? "?"} tests - best ${best.affordance || "-"} v ${fmt(best.value)}`);
+  const fixed = (last.fixed || []).join(",") || "-";
+  say(`coding: ${(v.rounds || []).length} rounds - last ${last.action || "-"} ${last.tests_passed ?? "?"}/${last.tests_total ?? "?"} tests - fixed ${fixed} - best ${best.affordance || "-"} v ${fmt(best.value)}`);
   await refreshState(); await refreshConsole();
 };
 $("btn-save").onclick = async () => { const v = await postJson("/api/lab/checkpoint", { action: "save" }); say(v.ok ? `saved t${v.tick}` : `save failed - ${v.error}`); };

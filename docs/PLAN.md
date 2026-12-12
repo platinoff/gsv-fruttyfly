@@ -295,6 +295,20 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-23 evidence (done 2026-12-12)
+
+- **waste-aware нагорода:** марний раунд (деко́й, повтор, патч із зламаною
+  залежністю) тепер платить **-0.1**, а не 0; вдалий фікс - `+Δ` пройдених тестів;
+  чистий хелпер `round_reward` покритий тестами
+- **видимий патч:** кожен раунд повертає `fixed` (імена виправлених функцій) і
+  поточний `source` пісочниці; вдалий фікс пише source у консоль лабу, а рядок
+  статусу показує fixed-функції
+- live 10-round запит: 5 раундів -> **3/3**; значення політики: фікси
+  (mesh-compute/ui-panel/checkpoint) **+1.0**, деко́ї (vision-feed/console-log)
+  **-0.1**
+- `cargo xtask verify` зелений
+- board ticket FF-23 `t-1797089754256436800` closed `done`
+
 ## FF-22 evidence (done 2026-12-12)
 
 - продовження «муха кодить»: баги тепер **залежні**, як у реальному коді -
