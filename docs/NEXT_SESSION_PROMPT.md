@@ -8,7 +8,10 @@
 2. Прочитай локальне: `AGENTS.md`, `docs/HANDOFF_NEW_SESSION.md`, `docs/PLAN.md`.
 3. S0: диск, `git fetch`, `git status -sb`, `git log -1 --oneline` у цьому репо.
 4. Борд: `gsv_tickets` з `product=gsv-fruttyfly` → відкритих тікетів немає;
-   новий бенд створюється лише за owner-піком.
+   наступний бенд - за оновленою чергою в
+   [`TUNING_RESEARCH_2026-12-12.md`](TUNING_RESEARCH_2026-12-12.md) §5
+   (FF-34 value-ordered fallback · FF-35 чесна нагорода · FF-36 page 3 епізоди ·
+   FF-37 повторний вимір): створити тікет, заклеймити, один слайс на коміт.
 
 ## Середовище
 

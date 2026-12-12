@@ -647,3 +647,19 @@ honest latency budget and a stop rule.
 - Gates before every close: `cargo xtask verify`.
 - Never mix products in one commit.
 - Hub/`:8091`/tokens/remotes are owner boundaries - fail-open, never force.
+
+## Next band (2026-12-12) - tuning queue
+
+Owner pick 2026-12-12: continue per the updated plans. Source and live numbers:
+[`TUNING_RESEARCH_2026-12-12.md`](TUNING_RESEARCH_2026-12-12.md) §5.
+
+| Ticket | What | Why |
+|---|---|---|
+| FF-34 | Order the blind-phase fallback by descending policy value (+ test) | R2: the learned-bad decoy can be tried first in index order - exactly the wasted round |
+| FF-35 | Reward 0 for the unknown compile-error round; `-0.1` only for repeats or a tested failing decoy | R3: a correct patch applied while compilation is blocked is not wasted |
+| FF-36 | Page requests 3 coding episodes + in-flight button state | R1: 5 episodes is ~90 s of blocking with no feedback |
+| FF-37 | Re-measure the 5-episode curve after FF-34/35; keep or revert with numbers | No claim without the measurement |
+
+Not in the queue: brain size / KC sparse / LIF parameters (no evidence), more bandit
+heuristics on top of candidate pruning, any speculative/MTP path.
+
