@@ -295,6 +295,18 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-32 evidence (done 2026-12-12)
+
+- **результат кодингу годує мозок:** замість сирого `policy.reinforce` раунд
+  ставить `current_affordance = обраний arm` і викликає `apply_reward(reward)` -
+  це baseline -> dopamine -> MBON-стимуляція **і** оновлення політики одним
+  викликом (без подвійного оновлення)
+- live: після 5 епізодів `/api/lab/state` -> **dopamine 0.388**; reward sums
+  епізодів без змін `[3.9,3.8,3.8,3.9,3.9]`
+- чесний скоуп: мозок *переживає* результат, але досі не обирає патч
+- `cargo xtask verify` зелений
+- board ticket FF-32 `t-1797094037424403800` closed `done`
+
 ## FF-31 evidence (done 2026-12-12)
 
 - **сліпа фаза без повторів:** `sandbox::fallback_arms(applied)` - коли

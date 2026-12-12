@@ -484,7 +484,11 @@ async fn run_coding_episode(lab: &SharedLab, rounds: u32) -> Result<CodingEpisod
         let name = crate::sandbox::ACTIONS.get(action).copied().unwrap_or("?");
         if let Ok(mut l) = LabState::lock(lab) {
             if let Some(a) = fruttyfly_core::Affordance::from_index(action) {
-                l.organism.policy.reinforce(a, reward);
+                // The fly experiences the coding outcome: baseline -> dopamine
+                // -> MBON stimulation, and apply_reward also updates the policy
+                // (so no separate reinforce here).
+                l.organism.current_affordance = a;
+                l.organism.apply_reward(reward);
             }
             l.log(
                 "code",
