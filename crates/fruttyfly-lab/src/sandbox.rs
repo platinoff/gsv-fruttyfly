@@ -70,6 +70,14 @@ pub fn fix_for(action: usize) -> Option<usize> {
         .map(|(_, bug)| *bug)
 }
 
+/// Arm that addresses a bug (the inverse of [`fix_for`]).
+pub fn arm_for_bug(bug: usize) -> Option<usize> {
+    FIX_ARMS
+        .iter()
+        .find(|(_, b)| *b == bug)
+        .map(|(arm, _)| *arm)
+}
+
 /// True when the arm fixes a bug (decoys are false).
 pub fn is_known_fix(action: usize) -> bool {
     fix_for(action).is_some()
@@ -154,8 +162,26 @@ pub fn parse_test_summary(text: &str) -> Option<(usize, usize)> {
     seen.then_some((passed, failed))
 }
 
-/// Run the sandbox tests; returns (passed, failed, tail of cargo output).
-pub fn run_tests(dir: &Path) -> Result<(usize, usize, String), String> {
+/// Bug ids named by the failure lines of a cargo test run (`tests::bug_N_fixed`).
+pub fn parse_failed_tests(text: &str) -> Vec<usize> {
+    let mut bugs = Vec::new();
+    for line in text.lines() {
+        let Some(rest) = line.trim().strip_prefix("tests::bug_") else {
+            continue;
+        };
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if let Ok(b) = digits.parse::<usize>() {
+            if !bugs.contains(&b) {
+                bugs.push(b);
+            }
+        }
+    }
+    bugs.sort_unstable();
+    bugs
+}
+
+/// Run the sandbox tests; returns (passed, failed, failed bug ids, tail).
+pub fn run_tests(dir: &Path) -> Result<(usize, usize, Vec<usize>, String), String> {
     let out = std::process::Command::new("cargo")
         .args(["test", "--quiet"])
         .current_dir(dir)
@@ -165,10 +191,11 @@ pub fn run_tests(dir: &Path) -> Result<(usize, usize, String), String> {
     text.push_str(&String::from_utf8_lossy(&out.stdout));
     let (passed, failed) = parse_test_summary(&text)
         .ok_or_else(|| format!("no test summary in cargo output: {text}"))?;
+    let failed_bugs = parse_failed_tests(&text);
     let mut lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     let keep = lines.len().saturating_sub(6);
     lines.drain(..keep);
-    Ok((passed, failed, lines.join("\n")))
+    Ok((passed, failed, failed_bugs, lines.join("\n")))
 }
 
 #[cfg(test)]
@@ -236,18 +263,20 @@ mod tests {
         let dir = scratch("all-fixed");
         let all_arms: Vec<usize> = FIX_ARMS.iter().map(|(a, _)| *a).collect();
         write_project(&dir, &all_arms).unwrap();
-        let (passed, failed, tail) = run_tests(&dir).unwrap();
+        let (passed, failed, failed_bugs, tail) = run_tests(&dir).unwrap();
         assert_eq!(failed, 0, "all fixed must be green: {tail}");
         assert_eq!(passed, BUGS.len(), "one test per bug");
+        assert!(failed_bugs.is_empty());
     }
 
     #[test]
     fn unfixed_project_really_fails() {
         let dir = scratch("none-fixed");
         write_project(&dir, &[]).unwrap();
-        let (passed, failed, _) = run_tests(&dir).unwrap();
+        let (passed, failed, failed_bugs, _) = run_tests(&dir).unwrap();
         assert_eq!(passed, 0);
         assert_eq!(failed, BUGS.len());
+        assert_eq!(failed_bugs, vec![0, 1, 2], "every bug test reported");
     }
 
     #[test]
@@ -275,13 +304,25 @@ mod tests {
         assert!(area_only.contains("a / b"), "mul still broken");
         let dir = scratch("dependent");
         write_project(&dir, &[4]).unwrap();
-        let (passed, failed, tail) = run_tests(&dir).unwrap();
+        let (passed, failed, failed_bugs, tail) = run_tests(&dir).unwrap();
         assert_eq!(passed, 0, "dependent patch must not pay yet: {tail}");
         assert_eq!(failed, BUGS.len());
+        assert_eq!(failed_bugs, vec![0, 1, 2]);
         // Fix the dependency too: mul + area pass now (add is still broken).
         write_project(&dir, &[2, 4]).unwrap();
-        let (passed, failed, tail) = run_tests(&dir).unwrap();
+        let (passed, failed, failed_bugs, tail) = run_tests(&dir).unwrap();
         assert_eq!(passed, 2, "mul+area must pass: {tail}");
         assert_eq!(failed, 1, "add is still broken: {tail}");
+        assert_eq!(failed_bugs, vec![0]);
+    }
+
+    #[test]
+    fn parse_failed_tests_reads_failure_lines() {
+        let text = "failures:\n    tests::bug_1_fixed\n    tests::bug_2_fixed\n\ntest result: FAILED. 1 passed; 2 failed";
+        assert_eq!(parse_failed_tests(text), vec![1, 2]);
+        // The summary block repeats the list; duplicates collapse.
+        let twice = "failures:\n    tests::bug_1_fixed\n\nfailures:\n    tests::bug_1_fixed";
+        assert_eq!(parse_failed_tests(twice), vec![1]);
+        assert!(parse_failed_tests("test result: ok. 3 passed; 0 failed").is_empty());
     }
 }

@@ -419,11 +419,14 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
     let mut out = Vec::new();
     let mut last_passed = 0usize;
     let mut total = 0usize;
+    // Round 1 is blind; later rounds read the failing tests and only offer the
+    // arms that can address them (empty set falls back to all arms).
+    let mut candidates: Vec<usize> = (0..crate::sandbox::ACTIONS.len()).collect();
     for _ in 0..rounds {
         let action = match LabState::lock(&lab) {
             Ok(mut l) => {
                 let org = &mut l.organism;
-                org.policy.choose(&mut org.rng).index()
+                org.policy.choose_from(&mut org.rng, &candidates).index()
             }
             Err(e) => return Json(json!({ "ok": false, "error": e })),
         };
@@ -438,12 +441,16 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
             crate::sandbox::run_tests(&run_dir)
         })
         .await;
-        let (passed, failed, tail) = match run {
+        let (passed, failed, failed_bugs, tail) = match run {
             Ok(Ok(v)) => v,
             Ok(Err(e)) => return Json(json!({ "ok": false, "error": e })),
             Err(e) => return Json(json!({ "ok": false, "error": format!("join: {e}") })),
         };
         total = passed + failed;
+        candidates = failed_bugs
+            .iter()
+            .filter_map(|b| crate::sandbox::arm_for_bug(*b))
+            .collect();
         let reward = crate::sandbox::round_reward(passed, last_passed);
         let gained = passed > last_passed;
         last_passed = passed;
@@ -472,6 +479,7 @@ async fn api_coding(State(lab): State<SharedLab>, Json(req): Json<CodingReq>) ->
             "tests_total": total,
             "reward": reward,
             "fixed": crate::sandbox::fixed_functions(&applied),
+            "failing": failed_bugs,
             "source": crate::sandbox::project_source(&applied),
             "tail": tail,
         }));

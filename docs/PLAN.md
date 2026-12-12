@@ -295,6 +295,20 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-24 evidence (done 2026-12-12)
+
+- **муха читає вивід тестів:** після кожного раунду failing-тести
+  (`tests::bug_N_fixed` з реального `cargo test`) звужують набір кандидатів до
+  патчів, які ще можуть їх зачепити; `CapabilityPolicy::choose_from` робить
+  ε-greedy вибір усередині цього набору (порожній набір -> усі arms)
+- live 10-round: раунд 1 сліпий (mesh-compute), `failing [1,2]` -> далі лише
+  mul/area arms; деко́ї отримали **count 0** (жодного повторного марного раунду),
+  фінал **3/3**
+- нові тести: `parse_failed_tests`, `arm_for_bug` (у fix-arm тесті),
+  `choose_from` (restrict / empty fallback / exploit best)
+- `cargo xtask verify` зелений
+- board ticket FF-24 `t-1797090545133881600` closed `done`
+
 ## FF-23 evidence (done 2026-12-12)
 
 - **waste-aware нагорода:** марний раунд (деко́й, повтор, патч із зламаною

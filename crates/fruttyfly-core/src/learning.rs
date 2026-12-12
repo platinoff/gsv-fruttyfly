@@ -278,13 +278,44 @@ impl CapabilityPolicy {
     /// untried arm, otherwise exploit the best value (ties go to the
     /// least-tried arm).
     pub fn choose(&mut self, rng: &mut Rng) -> Affordance {
+        let all: Vec<usize> = (0..Affordance::ALL.len()).collect();
+        self.choose_from(rng, &all)
+    }
+
+    /// Like [`CapabilityPolicy::choose`] but restricted to `candidates` (e.g.
+    /// the patches that can still address a failing test). Falls back to the
+    /// full arm set when `candidates` is empty or out of range.
+    pub fn choose_from(&mut self, rng: &mut Rng, candidates: &[usize]) -> Affordance {
+        let valid: Vec<usize> = candidates
+            .iter()
+            .copied()
+            .filter(|i| *i < Affordance::ALL.len())
+            .collect();
+        if valid.is_empty() {
+            let i = self.pick(rng, None);
+            return Affordance::from_index(i).unwrap_or(Affordance::MeshCompute);
+        }
+        let i = self.pick(rng, Some(&valid));
+        Affordance::from_index(i).unwrap_or(Affordance::MeshCompute)
+    }
+
+    /// Shared ε-greedy pick over an optional candidate subset.
+    fn pick(&mut self, rng: &mut Rng, candidates: Option<&[usize]>) -> usize {
+        let arm = |k: usize| -> usize {
+            match candidates {
+                Some(c) => c[k],
+                None => k,
+            }
+        };
+        let n = candidates.map_or(Affordance::ALL.len(), <[usize]>::len);
         let i = if rng.next_f32() < self.epsilon {
-            rng.range_usize(Affordance::ALL.len())
-        } else if let Some(i) = self.tried.iter().position(|t| *t == 0) {
-            i
+            arm(rng.range_usize(n))
+        } else if let Some(k) = (0..n).position(|k| self.tried[arm(k)] == 0) {
+            arm(k)
         } else {
-            let mut best = 0usize;
-            for i in 1..self.values.len() {
+            let mut best = arm(0);
+            for k in 1..n {
+                let i = arm(k);
                 let better = self.values[i] > self.values[best] + 1e-9
                     || ((self.values[i] - self.values[best]).abs() <= 1e-9
                         && self.tried[i] < self.tried[best]);
@@ -297,7 +328,7 @@ impl CapabilityPolicy {
         if let Some(t) = self.tried.get_mut(i) {
             *t = t.saturating_add(1);
         }
-        Affordance::from_index(i).unwrap_or(Affordance::MeshCompute)
+        i
     }
 
     /// Sample-average update of one arm.
@@ -479,6 +510,37 @@ mod tests {
         for a in Affordance::ALL {
             assert!(first.contains(&a), "missing {a:?} in {first:?}");
         }
+    }
+
+    #[test]
+    fn choose_from_stays_inside_the_candidate_set() {
+        let mut p = CapabilityPolicy::new(0.5);
+        let mut rng = Rng::new(7);
+        let candidates = [1usize, 3];
+        for _ in 0..200 {
+            let a = p.choose_from(&mut rng, &candidates);
+            assert!(candidates.contains(&a.index()), "picked {a:?}");
+        }
+    }
+
+    #[test]
+    fn choose_from_empty_set_falls_back_to_all_arms() {
+        let mut p = CapabilityPolicy::new(0.0);
+        let mut rng = Rng::new(3);
+        let a = p.choose_from(&mut rng, &[]);
+        assert!(Affordance::ALL.contains(&a));
+    }
+
+    #[test]
+    fn choose_from_exploits_the_best_candidate() {
+        let mut p = CapabilityPolicy::new(0.0);
+        let mut rng = Rng::new(11);
+        p.reinforce(Affordance::UiPanel, 1.0);
+        // Mark every candidate tried once so the untried survey cannot interfere.
+        for _ in 0..3 {
+            p.choose_from(&mut rng, &[0, 2, 4]);
+        }
+        assert_eq!(p.choose_from(&mut rng, &[0, 2, 4]), Affordance::UiPanel);
     }
 
     #[test]
