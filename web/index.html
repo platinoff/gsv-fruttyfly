@@ -80,6 +80,10 @@
         <button id="btn-save" title="save the fly (full state) to target/lab-fly-checkpoint.json">Save</button>
         <button id="btn-load" title="restore the saved fly">Load</button>
         <button id="btn-reset" title="restart the fly from the seed">Reset</button>
+        <label class="muted mono" for="reset-seed" style="font-size:11px;display:flex;align-items:center;gap:4px">seed
+          <input id="reset-seed" type="number" min="0" step="1" value="7" style="width:70px;background:#0d1424;color:inherit;border:1px solid var(--line);border-radius:6px;padding:6px">
+        </label>
+        <button id="btn-learning" title="freeze/unfreeze plasticity - the policy keeps choosing, weights stop changing">Learning on</button>
       </div>
       <div id="action" class="muted mono" style="font-size:11px;margin-top:6px">ready - press Auto life to watch the fly live</div>
       <div class="row" style="align-items:center">

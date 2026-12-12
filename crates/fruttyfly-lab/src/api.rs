@@ -49,6 +49,7 @@ pub fn router(lab: SharedLab) -> Router {
         .route("/api/lab/stimulus", post(api_stimulus))
         .route("/api/lab/affordance", post(api_affordance))
         .route("/api/lab/auto", post(api_auto))
+        .route("/api/lab/learning", post(api_learning))
         .route("/api/lab/terminal", post(api_terminal))
         .route("/api/lab/coding", post(api_coding))
         .route("/api/lab/checkpoint", post(api_checkpoint))
@@ -346,6 +347,18 @@ struct AutoReq {
 async fn api_auto(State(lab): State<SharedLab>, Json(req): Json<AutoReq>) -> Json<Value> {
     match LabState::lock(&lab) {
         Ok(mut l) => Json(l.set_auto(req.ticks_per_sec)),
+        Err(e) => Json(json!({ "ok": false, "error": e })),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct LearningReq {
+    enabled: bool,
+}
+
+async fn api_learning(State(lab): State<SharedLab>, Json(req): Json<LearningReq>) -> Json<Value> {
+    match LabState::lock(&lab) {
+        Ok(mut l) => Json(l.set_learning(req.enabled)),
         Err(e) => Json(json!({ "ok": false, "error": e })),
     }
 }
@@ -855,6 +868,28 @@ mod tests {
         let v = body_json(res).await;
         assert_eq!(v["auto_ticks_per_sec"], 20);
         assert_eq!(LabState::lock(&lab).unwrap().auto_ticks_per_sec, 20);
+    }
+
+    #[tokio::test]
+    async fn learning_endpoint_freezes_and_unfreezes() {
+        let lab = LabState::shared(1);
+        let app = router(lab.clone());
+        let post = |body: &'static str| {
+            app.clone().oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/lab/learning")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+        };
+        let frozen = body_json(post(r#"{"enabled":false}"#).await.unwrap()).await;
+        assert_eq!(frozen["enabled"], false);
+        assert!(!LabState::lock(&lab).unwrap().organism.learning_enabled);
+        let warm = body_json(post(r#"{"enabled":true}"#).await.unwrap()).await;
+        assert_eq!(warm["enabled"], true);
+        assert!(LabState::lock(&lab).unwrap().organism.learning_enabled);
     }
 
     #[tokio::test]

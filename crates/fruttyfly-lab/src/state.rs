@@ -450,6 +450,21 @@ impl LabState {
         json!({ "ok": true, "auto_ticks_per_sec": self.auto_ticks_per_sec })
     }
 
+    /// Freeze or unfreeze plasticity. The policy keeps choosing; only the
+    /// three-factor weight update is gated (mirrors the checkpoint flag).
+    pub fn set_learning(&mut self, enabled: bool) -> Value {
+        self.organism.learning_enabled = enabled;
+        self.log(
+            "learn",
+            if enabled {
+                "learning on".to_string()
+            } else {
+                "learning frozen - weights stop changing".to_string()
+            },
+        );
+        json!({ "ok": true, "enabled": enabled })
+    }
+
     /// Update the mesh-brain knobs; enabling clears the stop latch and the
     /// strikes that tripped it.
     pub fn mesh_toggle(

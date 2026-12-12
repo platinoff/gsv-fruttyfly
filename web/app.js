@@ -183,6 +183,9 @@ function renderState(s) {
   const auto = s.auto_ticks_per_sec || 0;
   $("btn-auto").textContent = auto > 0 ? `Auto ${auto}/s ON` : "Auto life";
   $("btn-auto").classList.toggle("good", auto > 0);
+  const learning = s.learning.enabled !== false;
+  $("btn-learning").textContent = learning ? "Learning on" : "Learning frozen";
+  $("btn-learning").classList.toggle("good", learning);
   const slider = $("auto-rate");
   if (document.activeElement !== slider) slider.value = auto;
   $("auto-rate-val").textContent = auto;
@@ -388,8 +391,16 @@ $("btn-reset").onclick = async () => {
   state.trail = [];
   state.consoleCursor = 0;
   $("console").innerHTML = "";
-  const v = await postJson("/api/lab/reset", {});
+  const raw = $("reset-seed").value.trim();
+  const v = await postJson("/api/lab/reset", raw === "" ? {} : { seed: Number(raw) });
   say(`reset - seed ${v.seed}`);
+  await refreshState();
+  await refreshConsole();
+};
+$("btn-learning").onclick = async () => {
+  const enabled = !(state.last?.learning?.enabled ?? true);
+  const v = await postJson("/api/lab/learning", { enabled });
+  say(v.ok ? `learning ${v.enabled ? "on" : "frozen"}` : `learning failed - ${v.error}`);
   await refreshState();
   await refreshConsole();
 };
