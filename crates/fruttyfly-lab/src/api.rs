@@ -471,6 +471,9 @@ async fn run_coding_episode(lab: &SharedLab, rounds: u32) -> Result<CodingEpisod
         };
         total = passed + failed;
         candidates = crate::sandbox::candidate_arms(&failed_bugs, &applied);
+        if candidates.is_empty() {
+            candidates = crate::sandbox::fallback_arms(&applied);
+        }
         let source = crate::sandbox::project_source(&applied);
         let diff = crate::sandbox::line_diff(&last_source, &source);
         last_source = source;

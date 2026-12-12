@@ -295,6 +295,17 @@ Legend: ✅ done · 🔄 in progress · ⬜ open · 🔒 owner-gated
 - `cargo test --workspace`: **188 passed / 0 failed**; clippy clean
 - board ticket FE-3 `t-1796877074718733800` closed `done`
 
+## FF-31 evidence (done 2026-12-12)
+
+- **сліпа фаза без повторів:** `sandbox::fallback_arms(applied)` - коли
+  компіляційна помилка ховає імена тестів і кандидатів немає, пропонуються лише
+  незастосовані arms (усі - тільки якщо застосовано все); чистий хелпер з тестами
+- live 5 епізодів: rounds **[4,5,4,4,4] - без змін**; чесно: зайвий раунд дає
+  деко́й у сліпій фазі, а не повтор, тож фікс правильний, але недостатній, щоб
+  вирівняти криву
+- `cargo xtask verify` зелений
+- board ticket FF-31 `t-1797093436532753000` closed `done`
+
 ## FF-30 evidence (done 2026-12-12)
 
 - **кілька епізодів + крива:** `POST /api/lab/coding {rounds, episodes}` - до 20

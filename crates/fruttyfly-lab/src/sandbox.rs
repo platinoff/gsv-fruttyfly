@@ -98,6 +98,20 @@ pub fn candidate_arms(failed_bugs: &[usize], applied: &[usize]) -> Vec<usize> {
         .collect()
 }
 
+/// Arms to offer when the failing tests are unknown (e.g. a compile error):
+/// the unapplied ones, so the episode keeps making progress; every arm only
+/// when nothing is left to apply.
+pub fn fallback_arms(applied: &[usize]) -> Vec<usize> {
+    let unapplied: Vec<usize> = (0..ACTIONS.len())
+        .filter(|a| !applied.contains(a))
+        .collect();
+    if unapplied.is_empty() {
+        (0..ACTIONS.len()).collect()
+    } else {
+        unapplied
+    }
+}
+
 /// True when the arm fixes a bug (decoys are false).
 pub fn is_known_fix(action: usize) -> bool {
     fix_for(action).is_some()
@@ -372,6 +386,13 @@ mod tests {
         assert!(candidate_arms(&[0], &[2]).is_empty(), "already applied");
         assert!(candidate_arms(&[9], &[]).is_empty(), "unknown bug");
         assert!(candidate_arms(&[], &[]).is_empty());
+    }
+
+    #[test]
+    fn fallback_arms_prefer_unapplied() {
+        assert_eq!(fallback_arms(&[]), vec![0, 1, 2, 3, 4]);
+        assert_eq!(fallback_arms(&[0, 3]), vec![1, 2, 4]);
+        assert_eq!(fallback_arms(&[0, 1, 2, 3, 4]), vec![0, 1, 2, 3, 4]);
     }
 
     #[test]
