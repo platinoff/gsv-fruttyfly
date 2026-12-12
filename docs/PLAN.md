@@ -696,3 +696,6 @@ Ranked queue (value / effort):
 Not in the queue: wasm ABI additions (`ff_train` already exists; the page comparator is
 honest as-is), brain size changes, any quality claim.
 
+Band closed 2026-12-12: FF-38 `a354a04` · FF-39 `be791dc` · FF-40 `a5ddfa2` ·
+FF-41 `34b8cbe` - all browser-verified, 244 tests green.
+

@@ -11,11 +11,11 @@
 | Тюнінг | [`TUNING_RESEARCH_2026-12-12.md`](TUNING_RESEARCH_2026-12-12.md): інвентар усіх ручок, live-числа, R1-R6; FF-34…FF-37 закрито (re-measurement - round curve без змін, reward shape чесніший) |
 | GSV-реєстрація | `S:/rust/GSV` (PRODUCTS.md + gsv.code-workspace), запушено на origin/main |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
-| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **226 тестів** ✓ · `cargo xtask wasm` ✓ (188 719 B; wasm-opt -O3: -23.4% розміру, +25% часу → не прийнято) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · **mesh-forward 6/6 груп, max_err 0.0** · **mesh tick 34.6–43.3 s = 0.023–0.029 ticks/s, stop-rule за бюджетом живцем** · **mesh UI у браузері: 0 console errors, UI-тік 59.7 s** · lab live |
+| Гейти | fmt ✓ · clippy `-D warnings` ✓ · **244 тести** ✓ · `cargo xtask wasm` ✓ (188 719 B; wasm-opt -O3: -23.4% розміру, +25% часу → не прийнято) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · **mesh-forward 6/6 груп, max_err 0.0** · **mesh tick 34.6–43.3 s = 0.023–0.029 ticks/s, stop-rule за бюджетом живцем** · **mesh UI у браузері: 0 console errors, UI-тік 59.7 s** · lab live |
 | CI | GitHub Actions run `48737098438` **success**: ubuntu-latest 1m9s · windows-latest 2m53s (`RUSTUP_TOOLCHAIN: stable` лише в CI; локальний GNU-пін не змінено) |
 | Ratio | Rust 95.76% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | усі тікети закрито; FF-34…FF-37 закрито 2026-12-12; наступний бенд - за owner-піком |
+| Стан | усі тікети закрито; FF-34…FF-37 (тюнінг) і FF-38…FF-41 (completeness band) закрито 2026-12-12; наступний бенд - за owner-піком |
 
 ## Що вже є
 
@@ -132,6 +132,13 @@
   раунду) і список placement (популяція → пір). Wasm-панель не змінена й
   лишається локальним компаратором (у браузері: 0 console errors, UI-тік
   59.7 s = 0.017 ticks/s, local_err 0).
+
+- **FF-38..FF-41 completeness band (2026-12-12)**: lab seed input +
+  learning freeze toggle (`POST /api/lab/learning`), FlyWire subset import CLI
+  (`fruttyfly connectome import-flywire`), research bench panel
+  (`POST /api/lab/bench` → LearnBench/ForagingBench on `spawn_blocking`),
+  connectome export + import validation (`/api/lab/connectome[/validate]`).
+  Browser-verified live; 244 tests.
 
 - **FF-9 connectome import schema**: `fruttyfly-core::flywire` - owner
   decision (лише Zenodo connectivity, CC BY 4.0; анотації CC BY-NC не
