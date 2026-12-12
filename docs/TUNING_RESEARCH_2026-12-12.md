@@ -82,4 +82,19 @@ loopback hub; the mesh panel does not need faster than the 5 s push cadence.
 | FF-36 | R1: page 3 episodes + in-flight button state |
 | FF-37 | Measure again after FF-34/35: 5-episode curve, keep or revert with numbers |
 
+### Re-measurement after FF-34/FF-35 (FF-37, 2026-12-12)
+
+Same probe (fresh lab, `POST /api/lab/coding {rounds:10, episodes:5}`):
+
+| Run | Rounds per episode | Reward sums |
+|---|---|---|
+| Before (FF-34/35) | `[4,5,4,4,4]` | `[3.9,3.8,3.8,3.9,3.9]` |
+| After (FF-34/35) | `[4,5,4,4,4]` | `[4.0,4.0,4.0,3.9,4.0]` |
+
+Verdict: **keep** FF-34/FF-35 - the round count is unchanged (no measurable
+learning claim), the reward sums rose only because the blind compile-error
+rounds now pay `0` instead of `-0.1` (the honest shape: those patches were not
+wasted). The flat round curve is still explained by candidate pruning doing the
+work, not by the policy.
+
 Re-check the live numbers in §1 before claiming any improvement.

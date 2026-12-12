@@ -8,14 +8,14 @@
 | Версія | `0.1.0` (WASM-PERF band, 2026-12-10) |
 | HEAD | FF-33 `7b1a5cf` + docs-коміт поверх (tuning research); `main` = `origin/main` після пушу |
 | Тікети | FF-0…FF-20 · FF-21…FF-33 (multi-step coding episodes) · FE-1…FE-3 · WASM-PERF-0…4 · MESH-BRAIN MB-0…MB-4 **усі done** (FF-10 remote + CI закрито 2026-12-11) |
-| Тюнінг | [`TUNING_RESEARCH_2026-12-12.md`](TUNING_RESEARCH_2026-12-12.md): інвентар усіх ручок, live-числа, R1-R6; черга наступного бенду FF-34…FF-37 |
+| Тюнінг | [`TUNING_RESEARCH_2026-12-12.md`](TUNING_RESEARCH_2026-12-12.md): інвентар усіх ручок, live-числа, R1-R6; FF-34…FF-37 закрито (re-measurement - round curve без змін, reward shape чесніший) |
 | GSV-реєстрація | `S:/rust/GSV` (PRODUCTS.md + gsv.code-workspace), запушено на origin/main |
 | Rust | `stable-x86_64-pc-windows-gnu` (пін у `rust-toolchain.toml`); wasm32-unknown-unknown |
 | Гейти | fmt ✓ · clippy `-D warnings` ✓ · **226 тестів** ✓ · `cargo xtask wasm` ✓ (188 719 B; wasm-opt -O3: -23.4% розміру, +25% часу → не прийнято) · bench ~71 µs/тік (debug, load-dependent) · learn-bench «no clear effect» (reward 2.8) · foraging-bench «learning leads» на 6 food/1000 · mesh-compute max_err 0.0 · **mesh-forward 6/6 груп, max_err 0.0** · **mesh tick 34.6–43.3 s = 0.023–0.029 ticks/s, stop-rule за бюджетом живцем** · **mesh UI у браузері: 0 console errors, UI-тік 59.7 s** · lab live |
 | CI | GitHub Actions run `48737098438` **success**: ubuntu-latest 1m9s · windows-latest 2m53s (`RUSTUP_TOOLCHAIN: stable` лише в CI; локальний GNU-пін не змінено) |
 | Ratio | Rust 95.76% коду (`.rs` / `.rs+.js+.json`) |
 | Хаб | `http://127.0.0.1:9999`; лаб `:9781` (loopback) |
-| Стан | усі тікети закрито; наступний бенд - черга FF-34…FF-37 з тюнінг-ресерчу (owner-пік 2026-12-12) |
+| Стан | усі тікети закрито; FF-34…FF-37 закрито 2026-12-12; наступний бенд - за owner-піком |
 
 ## Що вже є
 
