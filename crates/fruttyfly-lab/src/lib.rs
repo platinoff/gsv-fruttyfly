@@ -7,6 +7,9 @@ pub mod api;
 pub mod sandbox;
 pub mod state;
 
+#[cfg(feature = "topcoat-ui")]
+pub mod topcoat_ui;
+
 pub use api::router;
 pub use state::{LabState, SharedLab};
 
@@ -16,7 +19,14 @@ use std::time::Duration;
 pub async fn serve(lab: SharedLab, addr: std::net::SocketAddr) -> std::io::Result<()> {
     spawn_auto_ticker(lab.clone());
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, router(lab)).await
+    #[cfg(feature = "topcoat-ui")]
+    {
+        topcoat::serve(listener, topcoat_ui::topcoat_router(router(lab))).await
+    }
+    #[cfg(not(feature = "topcoat-ui"))]
+    {
+        axum::serve(listener, router(lab)).await
+    }
 }
 
 /// Autonomous life: every 50 ms, tick the fly by the configured rate.
