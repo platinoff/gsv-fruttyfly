@@ -1,5 +1,48 @@
 # gsv-fruttyfly - HANDOFF_NEW_SESSION
 
+
+## Dep-health банда 2026-12-18 (Muse Linux)
+- Додано `deny.toml` за зразком GSV (включно з openssl-баном). Перевірено після LAN-банди: `cargo deny --target x86_64-pc-windows-gnu|x86_64-unknown-linux-gnu check licenses bans` = ok/ok на обох графах (лише unmatched-allowance warning Zlib на linux).
+- LICENSE (MIT) уже був. Власнику: нічого нового; Windows-гейт SubQ при прийманні гілки.
+
+## LAN-банда 2026-12-18 (Muse Linux, ця гілка)
+- Авто-токен LAN-лаби: 128 біт OS CSPRNG (`getrandom 0.3`, уже був у lock-графі) замість час+pid; fail-closed без ентропії. `require_token` — constant-time compare. SECURITY.md п.1 і п.3 закрито.
+- Гейт Linux: fmt чисто, clippy `-D warnings` 0, тести 247/0, ratio 95.31% (`cargo xtask loc`).
+- Власнику: токен у URL (п.2 SECURITY) лишився — header-форма вже є; прибирати query-форму чи ні — його рішення. Банда 4 покращень placement/probe/upload/gather досі чекає дозволу.
+
+## 🔴 ПРИЙМАННЯ 2026-12-18 — Muse (Linux) → SubQ (Windows S:/rust)
+
+Власник скаже: **«продовжуй згідно планів»** — це і є інструкція прийняти цю гілку.
+Автор роботи нижче: **Muse у Linux** (2026-12-18), Windows-збірка НЕ перевірялась — її перевіряє **SubQ під Windows**.
+
+- **Гілка:** `linux-port` поверх `main`; пуш у GitHub заблокований, доки власник не вибере репозиторії для GitHub App (403 Resource not accessible by integration). Коли гілка з'явиться на remote — `git fetch origin && git checkout linux-port`.
+- **Коміти Muse (від бази до HEAD, без цього handoff-коміту):**
+  - `676607b` deps micro patch bump x10 precise
+  - `86b7c99` SVG hero/architecture, README, SECURITY
+- **Що зроблено:** верифікація зелена; аудит мухи: wgpu свідомо нема, мозок CPU 71µs, fallback зразковий. Знайдено 4 покращення без нових залежностей (placement сліпий до сили піра; probe завищує mflops у iters²; повторні аплоади чанків ваг; послідовний gather) — банда НЕ зроблена, чекає прямого дозволу власника на збірку/тести/git у цьому дереві.
+- **Гейт на Linux (Muse):** 246/0 тестів, clippy -D warnings чисто, ratio 95.30% (запас тонкий).
+- **Ризики саме Windows-збірки:** Windows збірка/тести; ratio 95.30% впритик — SVG/docs не рахувати в код, не додавати не-Rust.
+- **Наступні банди за планом:** після дозволу власника — банда 4 покращень placement/probe/upload/gather; вгадуваний авто-токен з часу+pid (SECURITY.md).
+
+**Кроки приймання SubQ (MSYS2 bash, канон):**
+```bash
+export PATH="/c/Users/plati/.cargo/bin:$HOME/.cargo/bin:/ucrt64/bin:/usr/bin:$PATH"
+unset RUSTUP_TOOLCHAIN  # rust-toolchain.toml пінить stable-x86_64-pc-windows-gnu; ${USER} в MSYS порожній
+cd /s/rust/gsv-fruttyfly
+git fetch origin && git checkout linux-port && git status -sb
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+# ratio: канонічний loc-audit проєкту/GSV --stretch-96, де він є
+git checkout main && git merge --no-ff linux-port
+git push origin main && git branch -d linux-port && git push origin --delete linux-port
+```
+
+**Критерії готовності приймання:** MSYS2-гейт зелений на Windows, merge у базову гілку, гілку `linux-port` видалено локально й на remote, цей handoff оновлено одним рядком про merge (дата, merge-коміт). Якщо гейт червоний — не мерджити, зафіксувати першу помилку тут і окремою бандою фіксити; Windows-гілки коду не переписувати заради Linux.
+**Не чіпати без власника:** RS27-5 рішення, owner-gate проєкти, секрети/`.env*`/`data/*`, `git add -A` заборонено.
+
+---
+
 ## Сталий стан
 
 | Що | Значення |
@@ -161,3 +204,40 @@
 - Хаб - fail-open: муха живе без нього.
 - Детермінізм - контракт: жодного часу/OS-ентропії в `fruttyfly-core`.
 - Біологічна чесність: спрощення документуються в `docs/RESEARCH.md`.
+
+## Gate + швидкість збірок (2026-12-18, Muse Linux -> SubQ Windows)
+
+- **Одна команда банди: `cargo xtask gate`** = fmt `--check` -> clippy
+  `--all-targets -D warnings` -> `cargo test --workspace` -> cargo-deny
+  licenses+bans (обидва графи з deny.toml) -> ratio >= 95%. Fail-fast,
+  таймінг кожного кроку, ненульовий exit на першому FAIL. `verify`
+  лишається швидким циклом без deny/ratio. Якщо cargo-deny на боксі нема -
+  крок друкує гучний `SKIP` і гейт не падає (інсталяція = рішення власника);
+  коли є - вердикт жорсткий.
+- Linux-доказ (4 CPU, теплий target): fmt 0.25s, clippy 6.91s, test 30.10s
+  (247 тестів), deny 6.50s (ok/ok обидва графи), ratio 95.34% PASS,
+  **total 43.78s**.
+- **Профіль не чіпали - він уже правильний, і це виміряно.** dev/test
+  `incremental=false, debug=1` (TZ: RAM боксу ~8 GiB). A/B на Linux, чистий
+  `cargo test --no-run` у свіжому target: поточний профіль 99.4s / target
+  477 MB, touch core -> rebuild 24.9s; з `CARGO_INCREMENTAL=1`: чиста
+  140.8s (+42%), target 646 MB (+35%), touch 20.8s (-17%). Incremental
+  виграє лише всередині одного крейта, а touch core все одно перезбирає
+  downstream; на слабкому залізі + RAM/диск не окупаються. Wasm-профіль
+  не чіпали.
+- **Не вмикати без власника** (потребують інсталяції на його машині):
+  - `sccache` - інкрементальні крейти й bin/proc-macro не кешуються;
+    fruttyfly з incremental=false до нього готовий, виграш - чисті збірки
+    й спільні залежності між сусідніми проєктами, не щоденний touch-цикл.
+  - `cargo-nextest` - офіційні бенчі 1.37-3.38x лише на прогоні тестів
+    (16 ядер, без збірки); doctests не вміє (окремо `cargo test --doc`),
+    на Windows spawn процесів повільний. Наш test-крок теплим - 30s,
+    здебільшого компіляція.
+  - `mold` - ELF-only, COFF/Windows не вміє взагалі; на Linux x86_64
+    rustc >= 1.90 і так лінкує bundled rust-lld. Для windows-gnu єдиний
+    кандидат - lld (MinGW), але заміна лінкера = рішення власника з
+    виміром link-кроку до/після.
+- `codegen-units`/`split-debuginfo` не чіпати: дефолти (16 без
+  incremental) збалансовані для слабкого заліза, split-debuginfo
+  платформозалежний і без виміряного виграшу ризикує windows-gnu DWARF.
+  Якщо лінк впирається в RAM - `CARGO_BUILD_JOBS=2`, а не профілі.

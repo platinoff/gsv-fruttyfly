@@ -1,21 +1,26 @@
 //! `cargo xtask <task>` - the product's own build gates.
 //!
-//! - `verify` - fmt check, clippy `-D warnings`, tests;
+//! - `gate`   - the one band gate: fmt check -> clippy `-D warnings` -> tests
+//!   -> cargo-deny (licenses+bans, both graphs) -> Rust ratio >= 95%, each
+//!   step timed, fail-fast, nonzero exit on the first failure;
+//! - `verify` - fmt check, clippy `-D warnings`, tests (the quick loop);
 //! - `wasm`   - build the browser brain and copy it into `web/`;
 //! - `loc`    - print the Rust-first line audit.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{exit, Command};
+use std::time::Instant;
 
 fn main() {
     let task = std::env::args().nth(1).unwrap_or_else(|| "verify".into());
     let ok = match task.as_str() {
+        "gate" => gate(),
         "verify" => verify(),
         "wasm" => wasm(),
         "loc" => loc(),
         other => {
-            eprintln!("unknown task `{other}` (verify | wasm | loc)");
+            eprintln!("unknown task `{other}` (gate | verify | wasm | loc)");
             false
         }
     };
@@ -37,6 +42,72 @@ fn sh(program: &str, args: &[&str]) -> bool {
             false
         }
     }
+}
+
+/// The band gate (canon order). Fail-fast: on weak hardware there is no
+/// point compiling tests when fmt already failed. Every step is timed so
+/// the summary shows where the minutes actually go.
+fn gate() -> bool {
+    type Step = (&'static str, fn() -> bool);
+    let steps: [Step; 5] = [
+        ("fmt", || sh("cargo", &["fmt", "--all", "--", "--check"])),
+        ("clippy", || {
+            sh(
+                "cargo",
+                &["clippy", "--all-targets", "--", "-D", "warnings"],
+            )
+        }),
+        ("test", || sh("cargo", &["test", "--workspace"])),
+        ("deny", deny),
+        ("ratio", || {
+            let share = loc_share();
+            println!("rust share {share:.2}% (gate >= 95%)");
+            share >= 95.0
+        }),
+    ];
+    let total = Instant::now();
+    for (name, step) in steps {
+        let started = Instant::now();
+        let ok = step();
+        println!(
+            "gate: {name:<6} {} {:.2}s",
+            if ok { "PASS" } else { "FAIL" },
+            started.elapsed().as_secs_f64()
+        );
+        if !ok {
+            println!(
+                "gate: FAIL at {name} (total {:.2}s)",
+                total.elapsed().as_secs_f64()
+            );
+            return false;
+        }
+    }
+    println!("gate: PASS (total {:.2}s)", total.elapsed().as_secs_f64());
+    true
+}
+
+/// cargo-deny licenses+bans per shipping graph (deny.toml `[graph]`).
+/// A missing cargo-deny is a loud SKIP, not a failure: the tool is an
+/// owner-box install decision, and the gate must stay runnable without it.
+/// When present, its verdict is hard.
+fn deny() -> bool {
+    let present = Command::new("cargo")
+        .args(["deny", "--version"])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    if !present {
+        println!("gate: deny SKIP (cargo-deny not installed; owner decision)");
+        return true;
+    }
+    ["x86_64-pc-windows-gnu", "x86_64-unknown-linux-gnu"]
+        .iter()
+        .all(|target| {
+            sh(
+                "cargo",
+                &["deny", "--target", target, "check", "licenses", "bans"],
+            )
+        })
 }
 
 fn verify() -> bool {
@@ -145,6 +216,12 @@ fn wasm_opt(src: &str) -> Option<()> {
 }
 
 fn loc() -> bool {
+    loc_share();
+    true
+}
+
+/// Print the line audit; return the Rust share of code lines (.rs/.js/.json).
+fn loc_share() -> f64 {
     let mut buckets: BTreeMap<&'static str, usize> = BTreeMap::new();
     for root in ["crates", "web", "docs"] {
         walk(Path::new(root), &mut buckets);
@@ -170,7 +247,7 @@ fn loc() -> bool {
         rust / code as f64 * 100.0
     };
     println!("rust share of code (.rs/.js/.json): {share:.2}%");
-    true
+    share
 }
 
 fn walk(dir: &Path, buckets: &mut BTreeMap<&'static str, usize>) {

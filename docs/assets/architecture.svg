@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" role="img" aria-label="gsv-fruttyfly architecture: web lab and CLI over fruttyfly-core, hub client to the GSV hub mesh">
+<title>gsv-fruttyfly architecture</title>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b0e1a"/><stop offset="1" stop-color="#141a2e"/></linearGradient>
+<circle id="s" r="1.5" fill="#e8ecf4"/>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f74c00"/></marker>
+<style>text{font-family:system-ui,sans-serif;fill:#e8ecf4;text-anchor:middle}.h{font-size:21px;font-weight:700}.u{font-size:15px;fill:#aeb8cf}.b{fill:#1c2440;stroke:#3a4670;stroke-width:1.5;rx:14}.o{stroke:#f74c00;stroke-width:2}.l{stroke:#f74c00;stroke-width:2;fill:none;marker-end:url(#a)}</style>
+</defs>
+<rect width="960" height="300" fill="url(#bg)"/>
+<g><use href="#s" x="50" y="36"/><use href="#s" x="470" y="28"/><use href="#s" x="900" y="44"/><use href="#s" x="240" y="272"/><use href="#s" x="730" y="268"/><animate attributeName="opacity" values="1;.4;1" dur="5s" repeatCount="indefinite"/></g>
+<g><rect class="b" x="40" y="60" width="220" height="84"/><text class="h" x="150" y="98">web lab :9781</text><text class="u" x="150" y="124">arena · console · policy</text>
+<rect class="b" x="40" y="180" width="220" height="84"/><text class="h" x="150" y="218">fruttyfly CLI</text><text class="u" x="150" y="244">run · train · bench · mesh</text></g>
+<rect class="b o" x="370" y="105" width="240" height="110"/><text class="h" x="490" y="146">fruttyfly-core</text><text class="u" x="490" y="172">105 neurons · MB learning</text><text class="u" x="490" y="194">body · world · checkpoints</text>
+<rect class="b" x="700" y="60" width="220" height="84"/><text class="h" x="810" y="98">GSV hub :9999</text><text class="u" x="810" y="124">/api/wgpu/* mesh + weights</text>
+<rect class="b" x="700" y="180" width="220" height="84"/><text class="h" x="810" y="218">wasm brain</text><text class="u" x="810" y="244">raw ABI, no wasm-bindgen</text>
+<path class="l" d="M260 102 C320 110 330 130 366 142"/><path class="l" d="M260 222 C320 214 330 196 366 182"/>
+<path class="l" d="M614 142 C660 128 660 112 696 104" stroke-dasharray="7 6"><animate attributeName="stroke-dashoffset" values="26;0" dur="1.6s" repeatCount="indefinite"/></path>
+<path class="l" d="M614 182 C660 196 660 212 696 220"/>
+<text class="u" x="490" y="52">hub is fail-open: the fly lives locally without it</text>
+</svg>

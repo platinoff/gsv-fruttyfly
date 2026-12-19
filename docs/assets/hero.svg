@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" role="img" aria-label="gsv-fruttyfly: a digital fruit fly with a spiking brain in the GSV ecosystem">
+<title>gsv-fruttyfly</title>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b0e1a"/><stop offset="1" stop-color="#141a2e"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#f74c00" stop-opacity=".55"/><stop offset="1" stop-color="#f74c00" stop-opacity="0"/></radialGradient>
+<circle id="s" r="1.6" fill="#e8ecf4"/><circle id="n" r="5" fill="#dea584"/>
+<style>text{font-family:system-ui,sans-serif;fill:#e8ecf4}.t{font-size:54px;font-weight:700}.u{font-size:20px;fill:#aeb8cf}.w{fill:#dea584;opacity:.35}.b{fill:#1c2440;stroke:#f74c00;stroke-width:2}</style>
+</defs>
+<rect width="960" height="360" fill="url(#bg)"/>
+<g><use href="#s" x="60" y="40"/><use href="#s" x="180" y="300"/><use href="#s" x="330" y="60"/><use href="#s" x="520" y="320"/><use href="#s" x="700" y="45"/><use href="#s" x="880" y="290"/><use href="#s" x="910" y="80"/><use href="#s" x="430" y="150" opacity=".6"/><use href="#s" x="90" y="200" opacity=".6"/><animate attributeName="opacity" values="1;.45;1" dur="5s" repeatCount="indefinite"/></g>
+<circle cx="745" cy="180" r="150" fill="url(#glow)"><animate attributeName="r" values="140;158;140" dur="6s" repeatCount="indefinite"/></circle>
+<g>
+<ellipse class="w" cx="700" cy="118" rx="88" ry="30" transform="rotate(-28 700 118)"><animateTransform attributeName="transform" type="rotate" values="-28 700 118;-18 700 118;-28 700 118" dur="2.4s" repeatCount="indefinite"/></ellipse>
+<ellipse class="w" cx="800" cy="118" rx="88" ry="30" transform="rotate(28 800 118)"><animateTransform attributeName="transform" type="rotate" values="28 800 118;18 800 118;28 800 118" dur="2.4s" repeatCount="indefinite"/></ellipse>
+<ellipse class="b" cx="750" cy="205" rx="52" ry="78"/><circle class="b" cx="750" cy="118" r="34"/>
+<circle cx="736" cy="112" r="11" fill="#f74c00"/><circle cx="764" cy="112" r="11" fill="#f74c00"/>
+<path d="M712 240 L662 292 M788 240 L838 292 M706 196 L648 210 M794 196 L852 210" stroke="#dea584" stroke-width="4" stroke-linecap="round" fill="none"/>
+<g stroke="#f74c00" stroke-width="1.6" opacity=".8"><path d="M720 180 L750 205 L782 178 M750 205 L735 245 M750 205 L770 242"/></g>
+<use href="#n" x="720" y="180"><animate attributeName="opacity" values="1;.25;1" dur="1.8s" repeatCount="indefinite"/></use>
+<use href="#n" x="782" y="178"><animate attributeName="opacity" values=".25;1;.25" dur="1.8s" repeatCount="indefinite"/></use>
+<use href="#n" x="750" y="205"/><use href="#n" x="735" y="245"/><use href="#n" x="770" y="242"/>
+</g>
+<text class="t" x="64" y="150">gsv-fruttyfly</text>
+<text class="u" x="66" y="192">A digital fruit fly: 105-neuron spiking brain,</text>
+<text class="u" x="66" y="220">mushroom-body learning, wired to the GSV hub.</text>
+<text x="66" y="268" font-size="16" fill="#dea584">Rust-first · deterministic · web lab :9781 · hub :9999</text>
+</svg>

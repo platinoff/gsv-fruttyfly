@@ -1,27 +1,18 @@
 # gsv-fruttyfly
 
+![gsv-fruttyfly: a digital fruit fly with a spiking brain in the GSV ecosystem](docs/assets/hero.svg)
+
 A small digital fruit fly living in the GSV ecosystem: a spiking brain with
 mushroom-body learning, a body in a world, wires to the GSV hub and mesh
 devices, and a web lab where you can watch *why* it learns.
 
-```
-        web lab (:9781)                     GSV hub (:9999)
-   ┌──────────────────────┐            ┌───────────────────────┐
-   │ arena · console ·    │  REST      │ /api/wgpu/mesh        │
-   │ policy · mesh wires  │◄──────────►│ /api/wgpu/task/*      │
-   └──────────┬───────────┘            │ /api/wgpu/weights/*   │
-              │ JSON                   └───────────┬───────────┘
-   ┌──────────▼───────────┐                        │ mesh tasks
-   │ fruttyfly-core       │  enqueue / poll        │
-   │ 105-neuron spiking   │◄───────────────────────┘
-   │ fly · MB learning    │            browsers · phones · PCs
-   └──────────────────────┘
-```
+![Architecture: web lab and CLI over fruttyfly-core, hub client to the GSV hub mesh, wasm brain](docs/assets/architecture.svg)
 
-**Status: FF-0 scaffold (2026-12-09).** The organism, hub client, lab, CLI and
-wasm crate build and are tested on this box; mesh offload (`FF-5`) and the
-browser-side wasm brain (`FF-7`) are the next bands. See
-[`docs/PLAN.md`](docs/PLAN.md).
+**Status (2026-12-18): bands FF-0…FF-10 largely landed** — organism, hub
+client with live mesh wires, web lab v2, CLI benches/checkpoints, wasm
+brain, FlyWire-subset import. `cargo test` is green (**246 tests**); the
+hub is fail-open, so the fly lives locally with no hub at all. Band plan
+and evidence: [`docs/PLAN.md`](docs/PLAN.md).
 
 ## What it is
 
@@ -83,9 +74,11 @@ cargo run -p fruttyfly-cli -- lab --port 9781     # open http://127.0.0.1:9781/
 
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
-- `cargo test` - **135 tests** (core 95, hub 19, lab 11, wasm 4, cli 6)
+- `cargo test` - **246 tests**, 0 failed
 - `cargo xtask wasm` - wasm32-unknown-unknown artifact
-- Rust-first ratio: **95.0%** of code lines (`.rs` / `.rs + .js + .json`)
+- Rust-first ratio: **95.30%** of code lines (`.rs` / `.rs + .js + .json`,
+  `cargo xtask loc`; docs/SVG are not code lines, the thin margin is the
+  lab's `web/app.js` glue)
 
 ## GSV wiring
 
@@ -98,6 +91,14 @@ The fly talks to the hub over plain HTTP on the box (`127.0.0.1:9999`):
 Mesh ops available to the fly: `matmul64`, `matvec`, `matvec_shard`,
 `mlpblock`, `layernorm`, `softmax`, `minilm`, `weights_matvec`,
 `weights_matvec_block`.
+
+## Security
+
+Loopback by default; `--allow-lan` always requires a token and is
+trusted-LAN only (plain HTTP, no TLS). No secrets in the tree, no
+`unsafe` in product logic, `cargo deny check advisories` clean at the
+2026-12-18 audit. Known weaknesses (weak auto-generated LAN token, token
+in URL) and recommendations: [`SECURITY.md`](SECURITY.md).
 
 ## Docs
 

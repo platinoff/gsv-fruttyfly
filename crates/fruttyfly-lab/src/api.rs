@@ -74,6 +74,12 @@ pub fn router(lab: SharedLab) -> Router {
         .with_state(lab)
 }
 
+/// Constant-time-ish token equality (length leaks, content does not).
+fn token_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
 /// Gate the API when the lab runs with a token (LAN mode).
 async fn require_token(
     State(lab): State<SharedLab>,
@@ -101,7 +107,11 @@ async fn require_token(
             .unwrap_or("")
             .split('&')
             .find_map(|kv| kv.strip_prefix("token="));
-        if header != Some(expected.as_str()) && query_token != Some(expected.as_str()) {
+        let ok = [header, query_token]
+            .into_iter()
+            .flatten()
+            .any(|t| token_eq(t, &expected));
+        if !ok {
             return (
                 StatusCode::UNAUTHORIZED,
                 Json(json!({ "ok": false, "error": "missing or bad lab token" })),
