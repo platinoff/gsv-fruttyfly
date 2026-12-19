@@ -1,6 +1,11 @@
 # gsv-fruttyfly - HANDOFF_NEW_SESSION
 
 
+## Cursor rules банда 2026-12-19 (Muse Linux)
+- Додано власні мінімальні `.cursor/rules/`: `fruttyfly-session.mdc` (alwaysApply: MSYS2/Windows-gnu без хардкоду версії, без npm, одна банда/один коміт, гейт однією командою `cargo xtask gate`, handoff у тому ж коміті) і `fruttyfly-rust-wasm.mdc` (Rust-first/wasm raw ABI, CPU-мозок свідомо без wgpu, детермінізм core, CSPRNG LAN-токен, ratio впритик, профіль слабкого заліза не чіпати). Generic GSV-кіт не копіювали — це забороняє AGENTS.md проєкту.
+- Гейт Linux (override `RUSTUP_TOOLCHAIN=stable`, пін не чіпали): fmt PASS 0.26s, clippy PASS 0.22s, тести 247/0 (7.13s), deny ok/ok обидва графи (3.70s), ratio 95.34% PASS, total 11.40s.
+- SubQ при прийманні `linux-port`: MSYS2-гейт `cargo xtask gate` під Windows, далі merge за кроками нижче. Відкриті рішення власника без змін: токен у URL (SECURITY п.2), банда 4 покращень placement/probe/upload/gather, sccache/nextest/lld.
+
 ## Dep-health банда 2026-12-18 (Muse Linux)
 - Додано `deny.toml` за зразком GSV (включно з openssl-баном). Перевірено після LAN-банди: `cargo deny --target x86_64-pc-windows-gnu|x86_64-unknown-linux-gnu check licenses bans` = ok/ok на обох графах (лише unmatched-allowance warning Zlib на linux).
 - LICENSE (MIT) уже був. Власнику: нічого нового; Windows-гейт SubQ при прийманні гілки.
