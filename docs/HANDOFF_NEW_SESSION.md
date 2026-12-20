@@ -1,6 +1,11 @@
 # gsv-fruttyfly - HANDOFF_NEW_SESSION
 
 
+## OpenCode V1→V2 config банда 2026-12-20 (Muse Linux)
+- Кореневий `opencode.json` переведено з V1 на native V2 (як LinFS/telenetis/llama-rs/rebook): `skills.paths` → `skills` масивом, плоский `mcp.gsv_mcp_openbot` → `mcp.servers.gsv_mcp_openbot`. Значення і Windows-шляхи дослівно ті самі: instructions `S:/rust/GSV/AGENTS.md` → `AGENTS.md` → `docs/NEXT_SESSION_PROMPT.md`, skills `S:/rust/GSV/.agents/skills`, MCP local `S:/rust/GSV/target/live/gsv-mcp.exe --repo-root S:/rust/GSV`, `cwd` `S:/rust/GSV`. Тільки формат; локальних OpenCode-плагінів нема (`.opencode/` відсутній), код не чіпався. JSON валідний.
+- Гейт Linux (override `RUSTUP_TOOLCHAIN=stable`, пін не чіпали): `cargo xtask gate` PASS total 14.10s — fmt PASS 0.56s, clippy PASS 0.99s, тести 247/0 (9.24s), deny ok/ok обидва графи (3.19s, лише unmatched-allowance warnings), ratio 95.34% PASS (0.12s).
+- SubQ при прийманні `linux-port`: MSYS2-гейт `cargo xtask gate` під Windows (`unset RUSTUP_TOOLCHAIN`, `cd /s/rust/gsv-fruttyfly`), перезапустити OpenCode (конфіг читається на старті) і перевірити, що skills GSV-кіта і `mcp.servers.gsv_mcp_openbot` піднялись. Відкриті рішення власника без змін: токен у URL (SECURITY п.2), банда 4 покращень placement/probe/upload/gather, sccache/nextest/lld.
+
 ## Cursor rules банда 2026-12-19 (Muse Linux)
 - Додано власні мінімальні `.cursor/rules/`: `fruttyfly-session.mdc` (alwaysApply: MSYS2/Windows-gnu без хардкоду версії, без npm, одна банда/один коміт, гейт однією командою `cargo xtask gate`, handoff у тому ж коміті) і `fruttyfly-rust-wasm.mdc` (Rust-first/wasm raw ABI, CPU-мозок свідомо без wgpu, детермінізм core, CSPRNG LAN-токен, ratio впритик, профіль слабкого заліза не чіпати). Generic GSV-кіт не копіювали — це забороняє AGENTS.md проєкту.
 - Гейт Linux (override `RUSTUP_TOOLCHAIN=stable`, пін не чіпали): fmt PASS 0.26s, clippy PASS 0.22s, тести 247/0 (7.13s), deny ok/ok обидва графи (3.70s), ratio 95.34% PASS, total 11.40s.
