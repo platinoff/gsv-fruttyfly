@@ -1,5 +1,9 @@
 # gsv-fruttyfly - HANDOFF_NEW_SESSION
 
+## Приймання `linux-port` 2026-12-20 (SubQ Windows, MSYS2): MERGED
+- `linux-port` (snapshot `7771c20`: Muse 2026-12-18..20 — cursor rules, deny.toml, README/SECURITY/SVG, xtask gate, OpenCode V2) → `main` merge `7ff944f` (`--no-ff`). `linux-port` видалено локально й на remote.
+- Windows-гейт `cargo xtask gate`: **PASS 129.96s** — fmt PASS 3.22s · clippy PASS 38.12s (`--all-targets -D warnings`) · test PASS 66.47s (**247 passed / 0 failed**: cli 13 + core 130 + hub 43 + lab 54 + wasm 7) · deny PASS 22.15s обидва графи (windows-gnu + linux-gnu: `bans ok, licenses ok`) · ratio PASS 95.34% (gate ≥ 95%).
+- RS27-5 / owner-рішення не чіпалися.
 
 ## OpenCode V1→V2 config банда 2026-12-20 (Muse Linux)
 - Кореневий `opencode.json` переведено з V1 на native V2 (як LinFS/telenetis/llama-rs/rebook): `skills.paths` → `skills` масивом, плоский `mcp.gsv_mcp_openbot` → `mcp.servers.gsv_mcp_openbot`. Значення і Windows-шляхи дослівно ті самі: instructions `S:/rust/GSV/AGENTS.md` → `AGENTS.md` → `docs/NEXT_SESSION_PROMPT.md`, skills `S:/rust/GSV/.agents/skills`, MCP local `S:/rust/GSV/target/live/gsv-mcp.exe --repo-root S:/rust/GSV`, `cwd` `S:/rust/GSV`. Тільки формат; локальних OpenCode-плагінів нема (`.opencode/` відсутній), код не чіпався. JSON валідний.
