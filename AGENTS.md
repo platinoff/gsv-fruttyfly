@@ -21,7 +21,7 @@ GSV is the mother hub (`S:/rust/GSV`); this product is `S:/rust/gsv-fruttyfly`.
 | Role | digital fly organism: spiking brain + mushroom-body learning + GSV mesh wires + web lab |
 | Ports | web lab `:9781` (loopback by default, `--allow-lan` to open) |
 | Hub | `http://127.0.0.1:9999` (`--hub` overrides) |
-| Test | `cargo fmt --all -- --check` → `cargo clippy --all-targets -- -D warnings` → `cargo test` |
+| Test | `cargo xtask gate` (fmt → clippy `-D warnings` → test → deny → ratio ≥95%, timed, fail-fast); quick loop `cargo xtask verify` |
 | Extra gates | `cargo xtask wasm` · `cargo xtask loc` |
 | Ratio | Rust **95-100%** (scaffold: 95.0% of code lines) |
 

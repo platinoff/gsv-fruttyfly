@@ -1,0 +1,50 @@
+---
+description: gsv-fruttyfly session — MSYS2 shell, one band one commit, one-command gate, handoff
+alwaysApply: true
+---
+
+# gsv-fruttyfly — сесія і банда
+
+Цей репозиторій — portable plugin хаба GSV, а не сам хаб. Generic VDT-кіт
+GSV (`.agents/skills/`, чужі `.cursor/rules/`) сюди **не копіювати**;
+тут лише правила саме fruttyfly. Канон входу — [`AGENTS.md`](../../AGENTS.md),
+далі [`docs/HANDOFF_NEW_SESSION.md`](../../docs/HANDOFF_NEW_SESSION.md) і
+[`docs/NEXT_SESSION_PROMPT.md`](../../docs/NEXT_SESSION_PROMPT.md).
+
+## Shell (Windows-бокс власника)
+
+- Тільки **MSYS2 bash**, ніколи PowerShell/cmd для cargo/git.
+- PATH і перехід у дерево — за каноном `AGENTS.md` (rustup shim першим;
+  шлях не будувати зі змінної імені користувача — у MSYS вона порожня,
+  PATH впаде на чужий cargo і пін обійдеться).
+- `unset RUSTUP_TOOLCHAIN CARGO_TARGET_DIR` перед cargo:
+  `rust-toolchain.toml` пінить `stable-x86_64-pc-windows-gnu`, і пін
+  **плаває з latest stable** — версію rustc не хардкодити і не очікувати
+  фіксовану. Виняток лише CI (`RUSTUP_TOOLCHAIN: stable` у workflow)
+  і Linux-агент (override на свій linux-gnu, пін не переписувати).
+- **npm/Node тут нема і не треба**: усе Rust (`cargo`, `cargo xtask`)
+  + MSYS2 bash. Не додавати Node-тулчейн «лише для UI».
+
+## Одна банда — один коміт
+
+- Банда = до 10 пов'язаних задач **цього** проєкту; порядок за користю:
+  захист/розблокування → коректність → покращення.
+- У кінці банди — **один коміт**, без пушу посеред банди; кілька банд
+  в один коміт не звалювати.
+- Стейджинг лише явний, поіменно; ніколи `git add -A`. Не стейджити
+  `target/`, `web/fruttyfly_wasm.wasm`, `data/*`, `.env*`, `*.pem`/`*.key`.
+- Handoff оновлювати **в тому ж коміті**, що й роботу: гілка, гейт
+  цифрами, що лишилось, наступна банда, відкриті рішення власника окремо.
+- Пошук по коду — `rg`, не grep.
+
+## Гейт однією командою
+
+```bash
+cargo xtask gate   # fmt --check → clippy --all-targets -D warnings → test → deny → ratio ≥95%
+cargo xtask verify # швидкий цикл без deny/ratio
+cargo xtask wasm   # wasm-мозок лаби; окремо від gate
+```
+
+Гейт fail-fast із таймінгом кроків; у звіті — реальні цифри
+(тести n/0, ratio %, час), а не «все зелене». Червоний гейт = банда
+не завершена, коміт не робити.

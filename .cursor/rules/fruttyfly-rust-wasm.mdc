@@ -1,0 +1,40 @@
+---
+description: gsv-fruttyfly Rust-first/wasm specifics — CPU brain, determinism, CSPRNG token, tight ratio, weak-hardware profile
+globs: "{crates/**,web/**,Cargo.toml,Cargo.lock,rust-toolchain.toml,deny.toml}"
+alwaysApply: false
+---
+
+# gsv-fruttyfly — Rust-first і специфіка продукту
+
+- **Rust-first 95–100%.** Дозволені формати джерел: `.rs .md .mdc .json
+  .js .wasm`; UI — тонкий HTML/CSS/JS glue у `web/`. Без Python, без
+  Java, без npm/Node. Runtime/API/tests/scripts — `.rs` (`cargo xtask`,
+  `cargo run --bin …`), не `.sh`/`.ps1`.
+- **Ratio впритик** (гейт ≥95%, запас тонкий): не додавати не-Rust код
+  без потреби; docs/SVG у код не рахуються, але й JS/JSON роздувати не
+  можна. Після змін дивитись цифру з `cargo xtask gate`/`loc`.
+- **Мозок — CPU, свідомо без wgpu.** Спайковий мозок малий (~71 µs/тік),
+  GPU йому не потрібен; wgpu/mesh — справа хаба GSV, муха ходить туди
+  проводами `fruttyfly-hub` і **fail-open**: нема хаба — муха живе локально.
+  Не тягнути wgpu в цей workspace «для швидкості» без рішення власника.
+- **Детермінізм — контракт.** Той самий seed → та сама проводка, спайки,
+  траєкторія, навчання. Жодного wall-clock чи OS-ентропії у
+  `fruttyfly-core`; ядро dependency-light (`serde` only), мережа —
+  `fruttyfly-hub`, веб — `fruttyfly-lab`, wasm ABI — `fruttyfly-wasm`.
+- **LAN-токен — тільки CSPRNG.** Авто-токен лаби: 128 біт OS CSPRNG
+  (`getrandom`), fail-closed без ентропії, порівняння constant-time.
+  Не повертати вгадувані схеми на кшталт час+pid і не логувати токен.
+  Лаб `:9781` — loopback за замовчуванням, LAN лише через `--allow-lan`.
+- **Профіль слабкого заліза не чіпати.** dev/test
+  `incremental=false, debug=1` у `Cargo.toml` — виміряно й залишено
+  свідомо (incremental на цьому боксі дорожчий за виграш; деталі й A/B —
+  у handoff). `codegen-units`/`split-debuginfo` теж без виміру й
+  рішення власника не міняти; sccache/nextest/lld — owner gate.
+- **wasm — raw ABI** (`ff_init/ff_step/ff_state_json/ff_state_len`),
+  збірка `cargo xtask wasm`; згенерований `web/fruttyfly_wasm.wasm`
+  у git не стейджити. wasm-opt свідомо не прийнято (розмір −23%,
+  час +25%) — не вмикати мовчки.
+- **Чесна біологія.** Кожне спрощення документується в
+  `docs/RESEARCH.md`; жодних image→answer чи quality-claims.
+- Залежності: нові лише з потреби; `deny.toml` (ліцензії+бани, openssl
+  забанено) — частина гейту, не обходити.

@@ -528,7 +528,7 @@ async fn lab(
     // never wide open on a non-loopback bind.
     let token = match token {
         Some(t) => Some(t),
-        None if allow_lan => Some(generate_token()),
+        None if allow_lan => Some(generate_token()?),
         None => None,
     };
     if let Ok(mut l) = fruttyfly_lab::LabState::lock(&lab) {
@@ -550,13 +550,15 @@ async fn lab(
         .map_err(|e| format!("serve {addr}: {e}"))
 }
 
-/// Session token for the LAN lab: time + pid, printed at startup.
-fn generate_token() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0);
-    format!("{:016x}{:08x}", nanos, std::process::id())
+/// Session token for the LAN lab: 128 bits of OS CSPRNG entropy
+/// (`getrandom`), hex-encoded, printed at startup. Fail-closed: if the OS
+/// entropy source errors we refuse to start LAN mode rather than fall back
+/// to a guessable time+pid token (the pre-2026-12-18 behaviour).
+fn generate_token() -> Result<String, String> {
+    let mut buf = [0u8; 16];
+    getrandom::fill(&mut buf)
+        .map_err(|e| format!("OS entropy unavailable, refusing LAN token: {e}"))?;
+    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Import a FlyWire connectivity subset and print the derived connectome.
@@ -1207,6 +1209,15 @@ fn bench(seed: u64, ticks: u64, json: bool) -> Result<(), String> {
 mod tests {
     use super::*;
     use clap::CommandFactory;
+
+    #[test]
+    fn generated_token_is_128_bit_hex_and_unique() {
+        let a = generate_token().expect("os entropy");
+        let b = generate_token().expect("os entropy");
+        assert_eq!(a.len(), 32);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+    }
 
     #[test]
     fn cli_definition_is_valid() {

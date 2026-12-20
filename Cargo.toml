@@ -30,6 +30,8 @@ clap = { version = "4", features = ["derive"] }
 ureq = { version = "2", default-features = false, features = ["json"] }
 base64 = "0.22"
 sha2 = "0.10"
+# OS CSPRNG for the LAN lab session token (already in the lock graph).
+getrandom = "0.3"
 
 # This box has ~8 GiB RAM: keep debug artifacts small and reproducible.
 [profile.dev]
