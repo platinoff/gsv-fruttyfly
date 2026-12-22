@@ -1,4 +1,4 @@
-//! Topcoat UI shell (feature `topcoat-ui`, default off).
+//! Topcoat UI shell (feature `topcoat-ui`, default on).
 //!
 //! Serves the lab page `/` through Topcoat while the existing axum app stays
 //! mounted inside via `TowerRoute`, so the API, `app.js` and the websocket are
@@ -42,7 +42,7 @@ async fn ui(cx: &Cx) -> topcoat::Result<impl View + '_> {
     let (head, body) = split_doc(UI_HTML);
     Ok(view! {
         <!DOCTYPE html>
-        <html>
+        <html lang="en">
             <head>(RawHtml(head.to_string()))</head>
             <body>(RawHtml(body.to_string()))</body>
         </html>
@@ -56,4 +56,87 @@ pub fn topcoat_router(app: axum::Router) -> TopcoatRouter {
         // A catch-all does not match the bare prefix, so "/" is already the page.
         .route(TowerRoute::any("/{*rest}", app))
         .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use axum::body::Body as AxumBody;
+    use axum::http::Request as AxumRequest;
+    use topcoat::router::{request::Request as TopcoatRequest, to_bytes, Body};
+    use tower::ServiceExt;
+
+    use super::*;
+
+    fn test_lab() -> crate::SharedLab {
+        Arc::new(Mutex::new(crate::LabState::new(7)))
+    }
+
+    async fn axum_get(uri: &str) -> (u16, String) {
+        let app = crate::router(test_lab());
+        let resp = app
+            .oneshot(
+                AxumRequest::builder()
+                    .uri(uri)
+                    .body(AxumBody::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    async fn topcoat_get(uri: &str) -> (u16, String) {
+        let router = topcoat_router(crate::router(test_lab()));
+        let resp = router
+            .handle(
+                TopcoatRequest::builder()
+                    .uri(uri)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        let status = resp.status().as_u16();
+        let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn inner<'a>(html: &'a str, open: &str, close: &str) -> &'a str {
+        let start = html.find(open).map(|i| i + open.len()).unwrap_or(0);
+        let end = html.find(close).unwrap_or(html.len());
+        &html[start..end]
+    }
+
+    #[tokio::test]
+    async fn topcoat_index_renders_the_same_page_as_axum() {
+        let (ax_status, ax_body) = axum_get("/").await;
+        let (tc_status, tc_body) = topcoat_get("/").await;
+        assert_eq!(ax_status, 200);
+        assert_eq!(tc_status, 200);
+        assert_eq!(
+            inner(&tc_body, "<head>", "</head>"),
+            inner(&ax_body, "<head>", "</head>"),
+            "head content must match the axum page"
+        );
+        assert_eq!(
+            inner(&tc_body, "<body>", "</body>"),
+            inner(&ax_body, "<body>", "</body>"),
+            "body content must match the axum page"
+        );
+        assert!(tc_body.contains("<html lang=\"en\">"), "{tc_body}");
+    }
+
+    #[tokio::test]
+    async fn topcoat_outer_router_passes_lab_routes_to_axum() {
+        let (health, _) = topcoat_get("/health").await;
+        assert_eq!(health, 200);
+        let (js, body) = topcoat_get("/app.js").await;
+        assert_eq!(js, 200);
+        assert!(!body.is_empty(), "app.js body");
+    }
 }

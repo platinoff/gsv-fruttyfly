@@ -1,5 +1,10 @@
 # gsv-fruttyfly - HANDOFF_NEW_SESSION
 
+## 2026-12-22 (SubQ Windows): `topcoat-ui` flipped to default
+- `fruttyfly-lab`: `topcoat-ui` тепер у `default` (Topcoat outer на `/`, axum lab inside via `TowerRoute`); `<html lang="en">` збережено.
+- Parity-контракти в `topcoat_ui::tests`: head/body `/` збігаються з axum-сторінкою, `/health` і `/app.js` проходять через Topcoat до axum.
+- `cargo xtask gate` PASS 112.37s (fmt/clippy/test/deny/ratio 95.38%).
+
 ## Приймання `linux-port` 2026-12-20 (SubQ Windows, MSYS2): MERGED
 - `linux-port` (snapshot `7771c20`: Muse 2026-12-18..20 — cursor rules, deny.toml, README/SECURITY/SVG, xtask gate, OpenCode V2) → `main` merge `7ff944f` (`--no-ff`). `linux-port` видалено локально й на remote.
 - Windows-гейт `cargo xtask gate`: **PASS 129.96s** — fmt PASS 3.22s · clippy PASS 38.12s (`--all-targets -D warnings`) · test PASS 66.47s (**247 passed / 0 failed**: cli 13 + core 130 + hub 43 + lab 54 + wasm 7) · deny PASS 22.15s обидва графи (windows-gnu + linux-gnu: `bans ok, licenses ok`) · ratio PASS 95.34% (gate ≥ 95%).
