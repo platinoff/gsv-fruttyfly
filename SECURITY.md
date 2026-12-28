@@ -14,6 +14,22 @@ bands.
   on the audit box, so RUSTSEC coverage is via cargo-deny's advisory DB.
   Direct deps are few: serde/serde_json, tokio, axum, clap, ureq (no TLS
   features), base64, sha2, getrandom (LAN token entropy). Core depends on serde only.
+  Update 2026-12-28 (T8, cargo-deny 0.22.3): `deny.toml` (in tree since
+  the 2026-12-18 dep-health band) now pins
+  `advisories.unmaintained = "all"` and `unsound = "all"` explicitly,
+  because cargo-deny 0.22.0 narrowed the `unmaintained` default from
+  `all` to `workspace` and added `unsound` defaulting to `workspace` —
+  an empty `[advisories]` would silently stop reporting transitive
+  findings. Measured per graph with 0.22.3 before and after the pin:
+  `cargo deny --target <triple> check advisories` is `advisories ok`
+  (0 unmaintained, 0 unsound, 0 vulnerabilities, 0 yanked) on both
+  windows-gnu and linux-gnu, before and after; the pin opened no new
+  findings and no ignores were added. `check licenses bans` is
+  `bans ok, licenses ok` on both graphs (duplicate-version and
+  unmatched-allowance warnings only). The gate deny step remains
+  licenses/bans only; advisories stay visible for the rustsec/OSV radar,
+  and the gate prints the installed cargo-deny version against the
+  0.22.3 pin (warns, does not fail, on mismatch).
 - **Unsafe:** none in product logic. The only `unsafe` tokens are
   `#[unsafe(no_mangle)]` exports in `fruttyfly-wasm` (raw ABI, by design).
 - **Listeners:** the web lab binds loopback (`127.0.0.1:9781`) by default.
@@ -47,8 +63,10 @@ bands.
 ## Recommendations
 
 - OS-entropy session token + constant-time compare (one small band).
-- Add a `deny.toml` (advisories + licenses + bans) and run
-  `cargo deny check` in the verify gate; install `cargo-audit` in CI.
+- ~~Add a `deny.toml` and run `cargo deny check` in the gate~~ Done
+  2026-12-18 (licenses/bans per graph in `cargo xtask gate`); advisories
+  scope pinned 2026-12-28 (T8, see above). Still open: install
+  `cargo-audit` in CI as a second radar.
 - Keep the loopback default; document `--allow-lan` as trusted-LAN only
   (done in README).
 
